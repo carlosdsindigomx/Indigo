@@ -12,10 +12,13 @@ Guarda todo CFDI recibido o emitido, esté o no contabilizado. Permite:
   más reciente arriba), con filtros por estado de conciliación, tipo de comprobante y Emitidos /
   Recibidos.
 - Tableros de discrepancias: CFDI sin factura (agrupados por clientes, proveedores y empleados), facturas
-  sin CFDI, CFDI cancelados que siguen contabilizados, proveedores en la lista 69-B del SAT.
-- Discrepancias guardadas con historial y marca de revisado (Discrepancias › Por revisar): emisores
-  o receptores en la lista 69-B, avisos al convertir un CFDI en factura y estatus SAT distinto entre
-  la Bóveda y Odoo. Las que dejan de aparecer se resuelven solas.
+  sin CFDI (agrupadas y con filtros de emitidas y recibidas), CFDI cancelados que siguen contabilizados, proveedores
+  en la lista 69-B del SAT.
+- Discrepancias guardadas con historial y marca de revisado (Discrepancias › Por revisar): la vista
+  general, con un registro por cada renglón de los submenús de Discrepancias, agrupados por tipo en el
+  orden del menú, más los avisos al convertir un CFDI en factura y el estatus SAT distinto entre la
+  Bóveda y Odoo. Se mantienen al día al importar, vincular, publicar o cancelar, y en la revisión
+  diaria. Las que dejan de aparecer se resuelven solas.
 - Pagos (REP) ligados a las facturas que pagan: un renglón por documento relacionado (parcialidad,
   pagado, saldo insoluto), copia del XML en cada factura y, en las compras, el REP en su pestaña CFDI
   como «Pago recibido». Los de facturas que no están en Odoo, en su propia lista.
@@ -44,7 +47,7 @@ Guarda todo CFDI recibido o emitido, esté o no contabilizado. Permite:
 - Conciliación en cascada de 4 niveles: UUID exacto, RFC+total+fecha, sugerencias con score,
   y cola de asignación manual.
 """,
-    'version': '19.0.0.4.2',
+    'version': '19.0.0.5.0',
     'category': 'Accounting/Localizations',
     'author': "DS Indigo",
     'license': 'OPL-1',
