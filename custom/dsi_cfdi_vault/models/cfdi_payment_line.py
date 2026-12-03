@@ -23,7 +23,6 @@ from zoneinfo import ZoneInfo
 
 from lxml import etree
 
-from odoo.addons.dsi_license_client.models.dsi_license_client_state import _param
 from odoo import Command, _, api, fields, models
 from odoo.tools import split_every
 
@@ -41,11 +40,10 @@ SAT_STATE_DEL_DOCUMENTO = {
     'not_found': 'not_found',
 }
 
-# Desde qué fecha de REP se guarda la discrepancia «Pago (REP) de factura fuera
-# de Odoo». Los anteriores salen solo en la lista en vivo: al instalar, casi
-# todos los REP ya guardados pagan facturas que nunca pasaron por Odoo y
-# serían cientos de registros de golpe. Por omisión es la fecha en que se
-# instaló o actualizó a 0.2.0, y se fija una sola vez.
+# Hasta 0.4.x, la fecha desde la que un REP sin factura se guardaba como
+# discrepancia: los anteriores solo salían en la lista del menú. Desde 0.5.0
+# «Por revisar» tiene todos los renglones de esa lista y el parámetro ya no se
+# lee; la actualización lo borra (data/cfdi_payment_lines.xml).
 PARAMETRO_CORTE = 'dsi_cfdi_vault.rep_sin_factura_desde'
 
 # REP por tanda al ligar: cada uno trae pocas líneas, y las búsquedas por folio
@@ -181,43 +179,15 @@ class CfdiPaymentLine(models.Model):
             else:
                 linea.display_name = linea.id_documento
 
-    @api.model
-    def _corte_rep_sin_factura(self):
-        """La fecha desde la que un REP sin factura en Odoo se guarda como
-        discrepancia (PARAMETRO_CORTE). Si el parámetro no existe, se fija hoy:
-        corre al instalar o actualizar (data/cfdi_payment_lines.xml), así que
-        queda la fecha de 0.2.0. Un valor que no es fecha no se pisa: se usa
-        hoy y se avisa en el log.
-
-        «Hoy» es el de México, como la Fecha del CFDI con la que se compara:
-        al actualizar corre como el sistema, sin zona horaria, y en UTC una
-        actualización de la tarde dejaba el corte al día siguiente."""
-        hoy = fields.Date.context_today(self.with_context(tz=ZONA_DEL_CFDI.key))
-        valor = _param(self.env, PARAMETRO_CORTE)
-        if not valor:
-            Parametros = self.env['ir.config_parameter'].sudo()
-            # Odoo 20 sustituyó set_param por accesores tipados.
-            poner = Parametros.set_str if hasattr(Parametros, 'set_str') else Parametros.set_param
-            poner(PARAMETRO_CORTE, fields.Date.to_string(hoy))
-            return hoy
-        try:
-            return fields.Date.to_date(valor)
-        except ValueError:
-            _logger.warning(
-                "El parámetro %s tiene «%s», que no es una fecha (AAAA-MM-DD): se usa hoy.", PARAMETRO_CORTE, valor)
-            return hoy
-
-    def _falta_su_factura(self, corte):
-        """Si esta línea es un «Pago (REP) de factura fuera de Odoo» que se
-        guarda: sin factura ni en su empresa ni en otra del mismo RFC, de un
-        REP activo, no cancelado y con fecha desde el corte. Es la misma regla
-        que la lista en vivo, salvo el corte."""
+    def _falta_su_factura(self):
+        """Si esta línea es un «Pago (REP) de factura fuera de Odoo»: sin
+        factura ni en su empresa ni en otra del mismo RFC, de un REP activo y
+        no cancelado. Es la misma regla que la lista del menú."""
         self.ensure_one()
         pago = self.payment_doc_id
         return bool(
             not self.invoice_id and not self.invoice_in_other_company
-            and pago.active and pago.sat_status != 'canceled'
-            and pago.invoice_date and pago.invoice_date >= corte)
+            and pago.active and pago.sat_status != 'canceled')
 
     def _con_factura_en_otra_empresa(self):
         """Las de estas líneas cuya factura sí está en Odoo, pero en otra

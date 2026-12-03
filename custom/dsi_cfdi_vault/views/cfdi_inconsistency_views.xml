@@ -110,6 +110,8 @@
                 <filter string="Resueltas" name="filter_resolved" domain="[('state', '=', 'resolved')]"/>
                 <separator/>
                 <filter string="Críticas" name="filter_critical" domain="[('severity', '=', 'critical')]"/>
+                <filter string="Advertencias" name="filter_warning" domain="[('severity', '=', 'warning')]"/>
+                <filter string="Informativas" name="filter_info" domain="[('severity', '=', 'info')]"/>
                 <group>
                     <filter string="Tipo" name="group_kind" context="{'group_by': 'kind'}"/>
                     <filter string="Severidad" name="group_severity" context="{'group_by': 'severity'}"/>
@@ -133,14 +135,16 @@
                 No hay discrepancias pendientes.
             </p>
             <p>
-                Aquí quedan las que la Bóveda encuentra: estatus SAT distinto entre la
-                Bóveda y Odoo, CFDI cancelados con factura contabilizada, emisores o
-                receptores en la lista 69-B, avisos al convertir un CFDI en factura,
-                pagos (REP) de facturas que no están en Odoo y los pagos de compras PPD
-                que no tienen su REP pasado el día 5 del mes siguiente. Las
-                revisadas no vuelven a Pendientes mientras sigan apareciendo. Las que
-                dejan de aparecer se resuelven solas, aunque estuvieran revisadas; si
-                vuelven a aparecer, regresan a Pendientes.
+                Aquí quedan todas las que la Bóveda encuentra, agrupadas por tipo en el
+                orden del menú Discrepancias: cada renglón de sus listas (CFDI sin
+                factura, facturas sin CFDI, CFDI cancelados que siguen contabilizados,
+                proveedores en la lista 69-B, pagos (REP) sin asiento, por relacionar
+                o de facturas fuera de Odoo, compras PPD pagadas sin REP y CFDI de
+                nómina sin póliza), más el estatus SAT distinto entre la Bóveda y
+                Odoo y los avisos al convertir un CFDI en factura. Las revisadas no
+                vuelven a Pendientes mientras sigan apareciendo. Las que dejan de
+                aparecer se resuelven solas, aunque estuvieran revisadas; si vuelven
+                a aparecer, regresan a Pendientes.
             </p>
         </field>
     </record>

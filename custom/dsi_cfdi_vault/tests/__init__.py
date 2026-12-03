@@ -17,3 +17,4 @@ from . import test_iconos
 from . import test_asistente_configuracion
 from . import test_cfdi_sin_factura
 from . import test_pantalla_cfdi
+from . import test_listas_por_revisar

@@ -1,7 +1,7 @@
 ================================================================================
  ADDOBI - Boveda CFDI y Servidor de Licencias
  Guia de instalacion
- Version 0.4.2  -  Odoo 18, 19 y 20 (una rama del repositorio por version)
+ Version 0.5.0  -  Odoo 18, 19 y 20 (una rama del repositorio por version)
 ================================================================================
 
 QUE TRAE ESTE PAQUETE
@@ -900,6 +900,41 @@ SI ALGUN DIA HAY QUE GENERAR UN PAR NUEVO
   para el navegador: quien tenga Odoo abierto al actualizar, recarga la
   pagina para que la fila abra el pago.
 
+  DE 0.4.2 A 0.5.0
+  Se actualiza solo dsi_cfdi_vault, a 18.0.0.5.0, 19.0.0.5.0 o
+  20.0.0.5.0: dsi_cfdi_sat_sync y dsi_license_client no cambian. El
+  comando de arriba sirve igual.
+
+  Desde esta version "Por revisar" (Discrepancias > Por revisar) es la
+  vista general: cada renglon de cada submenu de Discrepancias es un
+  registro, agrupado por tipo en el orden del menu. Tipos nuevos: "CFDI
+  sin factura", "Factura sin CFDI" (solo publicadas, como abre su
+  submenu), "CFDI cancelado que sigue contabilizado", "Pago (REP) sin
+  asiento de pago", "Pago (REP) por relacionar con su pago" y "CFDI de
+  nomina sin poliza". "Pago (REP) de factura fuera de Odoo" ya no tiene
+  fecha de corte: el -u borra el parametro
+  dsi_cfdi_vault.rep_sin_factura_desde y entran tambien los REP de
+  antes. "Facturas sin CFDI" abre agrupada en Emitidas y Recibidas, y
+  tiene los filtros "Emitidas (clientes)" y "Recibidas (proveedores)"
+  (tambien en las listas de facturas), con el campo nuevo "Emitida o
+  recibida" de las facturas, que el -u llena por SQL (en el log:
+  "Emitida o recibida llenado por SQL: N facturas").
+
+  El -u crea algunos (los de lo que el propio -u toca, como los REP al
+  llenar sus renglones) y programa la revision de discrepancias, que
+  corre en cuanto Odoo se levanta y llena el resto (en una base real,
+  miles de registros: casi todo CFDI sin factura es uno; con 2,404 CFDI
+  tarda menos de un segundo). Despues se mantienen solos al importar,
+  vincular, publicar o cancelar, y en la revision diaria. Los nuevos
+  tipos son "Informativa", salvo el CFDI cancelado (critica) y el REP
+  por relacionar (advertencia): el filtro "Criticas" de "Por revisar"
+  sigue mostrando solo lo urgente.
+
+  En un staging de Odoo.sh las tareas programadas estan apagadas (Odoo
+  neutraliza la base): la revision de discrepancias no corre sola y
+  "Por revisar" queda solo con lo que creo el -u. Correla a mano en
+  Ajustes > Tecnico > Acciones planificadas > "Boveda CFDI: detectar y
+  resolver discrepancias" > Ejecutar manualmente.
 
 ================================================================================
  SOPORTE

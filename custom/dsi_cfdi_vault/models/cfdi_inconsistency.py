@@ -6,12 +6,13 @@ de la factura (avisos al convertir). No quedaba registro de cuándo apareció
 cada una ni de quién la revisó, y una que ya se había revisado volvía a salir
 igual al día siguiente.
 
-Aquí solo se guardan las de estado: estatus SAT distinto, CFDI cancelado con
+Aquí se guardan las de estado (estatus SAT distinto, CFDI cancelado con
 factura contabilizada, cancelación por actualizar, riesgo 69-B, avisos al
 convertir, REP de una factura que no está en Odoo y compras PPD pagadas sin
-el REP de ese pago (models/ppd_sin_rep.py). «CFDI sin factura»,
-«Factura sin CFDI» y «Nómina» siguen como listas en vivo: son ausencias, y en
-una base real serían miles de registros de golpe.
+el REP de ese pago, en models/ppd_sin_rep.py) y, desde 0.5.0, un registro por
+cada renglón de las demás listas del menú Discrepancias (CFDI sin factura,
+facturas sin CFDI, nómina sin póliza…, en models/listas_del_menu.py): «Por
+revisar» es la vista general y cada submenú, una parte de ella.
 """
 import hashlib
 import logging
@@ -38,6 +39,16 @@ SEVERIDAD_POR_TIPO = {
     'aviso_conversion': 'warning',
     'rep_sin_factura': 'warning',
     'ppd_sin_rep': 'warning',
+    # Las de las listas del menú (listas_del_menu.py). Un CFDI cancelado que
+    # sigue en la contabilidad es tan grave como su discrepancia de estatus;
+    # un REP por relacionar espera una decisión del contador; las demás son
+    # ausencias: lo que falta por convertir, vincular o relacionar.
+    'cfdi_cancelado_contabilizado': 'critical',
+    'rep_por_relacionar': 'warning',
+    'cfdi_sin_factura': 'info',
+    'factura_sin_cfdi': 'info',
+    'rep_sin_asiento': 'info',
+    'nomina_sin_poliza': 'info',
 }
 
 # Lo único que un Usuario de la Bóveda puede escribir directamente: su nota. El
@@ -117,15 +128,24 @@ class CfdiInconsistency(models.Model):
 
     company_id = fields.Many2one(
         'res.company', string="Empresa", required=True, index=True, readonly=True)
+    # En el orden del menú Discrepancias, con las de estatus junto a «CFDI
+    # cancelado que sigue contabilizado»: así salen los grupos de «Por
+    # revisar» (_tipos_en_orden_del_menu).
     kind = fields.Selection([
+        ('cfdi_sin_factura', "CFDI sin factura"),
+        ('factura_sin_cfdi', "Factura sin CFDI"),
+        ('cfdi_cancelado_contabilizado', "CFDI cancelado que sigue contabilizado"),
         ('sat_distinto', "Estatus SAT distinto"),
         ('cancelado_contabilizado', "Cancelado con factura contabilizada"),
         ('cancelacion_por_actualizar', "Cancelación por actualizar"),
         ('riesgo_69b', "Riesgo 69-B"),
-        ('aviso_conversion', "Aviso al convertir"),
+        ('rep_sin_asiento', "Pago (REP) sin asiento de pago"),
+        ('rep_por_relacionar', "Pago (REP) por relacionar con su pago"),
         ('rep_sin_factura', "Pago (REP) de factura fuera de Odoo"),
         ('ppd_sin_rep', "Compra PPD pagada sin REP"),
-    ], string="Tipo", required=True, index=True, readonly=True)
+        ('nomina_sin_poliza', "CFDI de nómina sin póliza"),
+        ('aviso_conversion', "Aviso al convertir"),
+    ], string="Tipo", required=True, index=True, readonly=True, group_expand='_tipos_en_orden_del_menu')
     severity = fields.Selection([
         ('critical', "Crítica"),
         ('warning', "Advertencia"),
@@ -168,6 +188,7 @@ class CfdiInconsistency(models.Model):
         ('rep', "Complemento de pago"),
         ('try_sat', "Actualizar SAT"),
         ('pago', "Pago en Odoo"),
+        ('cambio', "Cambio en un CFDI, factura o pago"),
     ], string="Origen", readonly=True,
         help="Qué la detectó la primera vez.")
 
@@ -208,6 +229,15 @@ class CfdiInconsistency(models.Model):
                 registro.severity = 'warning'
             else:
                 registro.severity = SEVERIDAD_POR_TIPO.get(registro.kind, 'info')
+
+    @api.model
+    def _tipos_en_orden_del_menu(self, tipos, domain):
+        """Los grupos por tipo, en el orden del menú Discrepancias (el de la
+        selección) y solo los que tienen registros. Sin esto Odoo los ordena
+        por la clave interna, que no se parece al menú. Odoo lo llama en las
+        listas y el kanban (read_group_expand) solo al agrupar por tipo."""
+        presentes = set(tipos)
+        return [clave for clave, _etiqueta in self._fields['kind'].selection if clave in presentes]
 
     @api.depends('kind', 'uuid', 'move_id', 'account_payment_id', 'payment_move_id')
     def _compute_display_name(self):
@@ -770,10 +800,10 @@ class CfdiInconsistency(models.Model):
     def _sincronizar_reps_sin_factura(self, lineas, source):
         """Registros «Pago (REP) de factura fuera de Odoo» de las `lineas`
         revisadas (documentos relacionados de un REP): uno por línea sin
-        factura en Odoo, de un REP activo, no cancelado y con fecha desde el
-        corte (dsi.cfdi.payment.line._corte_rep_sin_factura). Los anteriores
-        al corte solo salen en la lista en vivo. Al ligarse la factura, o si
-        el REP se cancela, el registro se resuelve solo.
+        factura en Odoo, de un REP activo y no cancelado; los mismos que la
+        lista del menú. Hasta 0.4.x solo se guardaban los REP desde una fecha
+        de corte; desde 0.5.0, todos. Al ligarse la factura, o si el REP se
+        cancela, el registro se resuelve solo.
 
         Una factura registrada en otra empresa del mismo RFC (la sucursal) no
         falta: el REP no se liga con ella, pero no es una ausencia. Lo dice la
@@ -781,8 +811,7 @@ class CfdiInconsistency(models.Model):
         lineas = lineas.sudo().exists()
         if not lineas:
             return
-        corte = self.env['dsi.cfdi.payment.line']._corte_rep_sin_factura()
-        faltan = lineas.filtered(lambda linea: linea._falta_su_factura(corte))
+        faltan = lineas.filtered(lambda linea: linea._falta_su_factura())
         contrapartes = {}
         hallazgos = [self._hallazgo_de_rep(linea, contrapartes) for linea in faltan]
         self._sincronizar('rep_sin_factura', [('payment_line_id', 'in', lineas.ids)], hallazgos, source)
@@ -858,7 +887,8 @@ class CfdiInconsistency(models.Model):
     @api.model
     def _detectores(self):
         """Los métodos que corre la revisión diaria, en orden. Cada fase que
-        agrega un tipo agrega aquí su detector."""
+        agrega un tipo agrega aquí su detector. Uno con argumento va como
+        «método:argumento» (las listas del menú: «_detectar_lista:<tipo>»)."""
         return [
             '_detectar_riesgo_69b', '_detectar_avisos_de_conversion', '_detectar_estado_sat',
             '_detectar_reps_sin_factura',
@@ -885,7 +915,8 @@ class CfdiInconsistency(models.Model):
             self.env.cr.flush()
             try:
                 with self.env.cr.savepoint(), tools.mute_logger('odoo.sql_db'):
-                    getattr(self, nombre)()
+                    metodo, _sep, argumento = nombre.partition(':')
+                    getattr(self, metodo)(*([argumento] if argumento else []))
             except ERRORES_DE_CONCURRENCIA as error:
                 choco = True
                 _logger.warning(

@@ -21,6 +21,14 @@ TIPOS_DE_CFDI_DE_FACTURA = ('I', 'E')
 # Las columnas que _auto_init crea y llena por SQL.
 CAMPOS_ESTADO_BOVEDA = ('dsi_vault_sat_state', 'dsi_vault_sat_mismatch')
 
+# Emitida o recibida, por el tipo de la factura: lo que en un CFDI es su
+# dirección. Las ventas, sus notas de crédito y los recibos de venta son
+# emitidos; las compras, recibidas. Una póliza no es ninguna.
+DIRECCION_POR_TIPO = {
+    'out_invoice': 'issued', 'out_refund': 'issued', 'out_receipt': 'issued',
+    'in_invoice': 'received', 'in_refund': 'received', 'in_receipt': 'received',
+}
+
 
 class AccountMove(models.Model):
     _inherit = 'account.move'
@@ -78,6 +86,21 @@ class AccountMove(models.Model):
         help="La Bóveda dice que el CFDI está cancelado y en Odoo ni el estado SAT ni la factura "
              "están cancelados, o la Bóveda lo da vigente y Odoo cancelado. Vigente contra «No "
              "definido», error o sin estado SAT no cuenta: Odoo aún no lo consulta.")
+
+    # Para agrupar «Facturas sin CFDI» en emitidas y recibidas, como «CFDI sin
+    # factura» se agrupa en clientes y proveedores. Guardado: Odoo solo agrupa
+    # por campos guardados. La columna la crea y la llena _auto_init por SQL.
+    dsi_cfdi_direction = fields.Selection([
+        ('issued', "Emitidas"),
+        ('received', "Recibidas"),
+    ], string="Emitida o recibida", compute='_compute_dsi_cfdi_direction', store=True,
+        help="Emitidas: facturas de cliente, sus notas de crédito y los recibos de venta. Recibidas: "
+             "facturas de proveedor, sus notas de crédito y los recibos de compra. Vacío en las pólizas.")
+
+    @api.depends('move_type')
+    def _compute_dsi_cfdi_direction(self):
+        for move in self:
+            move.dsi_cfdi_direction = DIRECCION_POR_TIPO.get(move.move_type, False)
 
     @api.depends('cfdi_document_ids')
     def _compute_cfdi_document_count(self):
@@ -209,7 +232,8 @@ class AccountMove(models.Model):
         return publicadas
 
     def _auto_init(self):
-        """Crea y llena por SQL las columnas del Estado bóveda la primera vez.
+        """Crea y llena por SQL las columnas del Estado bóveda y de «Emitida o
+        recibida» la primera vez.
 
         Si la columna de un campo calculado guardado no existe, Odoo la crea y
         calcula el campo en Python para TODAS las facturas de la base, al
@@ -227,7 +251,23 @@ class AccountMove(models.Model):
                     nuevas.append(nombre)
         if nuevas:
             self._dsi_llenar_estado_boveda_por_sql()
+        if sql.table_exists(cr, self._table) and not sql.column_exists(cr, self._table, 'dsi_cfdi_direction'):
+            campo = self._fields['dsi_cfdi_direction']
+            sql.create_column(cr, self._table, 'dsi_cfdi_direction', campo.column_type[1], campo.string)
+            self._dsi_llenar_direccion_por_sql()
         return super()._auto_init()
+
+    @api.model
+    def _dsi_llenar_direccion_por_sql(self):
+        """Llena «Emitida o recibida» con la misma regla que
+        _compute_dsi_cfdi_direction (DIRECCION_POR_TIPO). Las pólizas se
+        quedan en NULL, que Odoo lee como vacío, igual que el cálculo."""
+        cr = self.env.cr
+        cr.execute(SQL(
+            "UPDATE account_move SET dsi_cfdi_direction = CASE move_type %s END WHERE move_type IN %s",
+            SQL(" ").join(SQL("WHEN %s THEN %s", tipo, direccion) for tipo, direccion in DIRECCION_POR_TIPO.items()),
+            tuple(DIRECCION_POR_TIPO)))
+        _logger.info("Emitida o recibida llenado por SQL: %s facturas.", cr.rowcount)
 
     @api.model
     def _dsi_llenar_estado_boveda_por_sql(self):
