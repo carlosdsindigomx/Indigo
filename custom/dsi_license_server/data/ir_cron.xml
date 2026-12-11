@@ -1,0 +1,13 @@
+<odoo>
+    <!-- Los staging que dejaron de contestar se liberan solos: ver
+         dsi.license._liberar_staging_sin_respuesta. -->
+    <record id="ir_cron_liberar_staging_sin_respuesta" model="ir.cron">
+        <field name="name">Licencias: liberar staging que ya no contestan</field>
+        <field name="model_id" ref="model_dsi_license"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_liberar_staging_sin_respuesta()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="active">True</field>
+    </record>
+</odoo>

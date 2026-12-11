@@ -204,6 +204,26 @@ class TestProductosLicencia(TransactionCase):
         self.assertEqual(por_base.state, 'active')
         self.assertEqual(por_base.license_key, CLAVE_DE_PRUEBA)
 
+    def test_activar_dice_si_la_base_esta_neutralizada(self):
+        """Odoo.sh neutraliza los staging: no son producción, y el servidor
+        los trata como staging aunque web.base.url todavía diga la dirección
+        de producción. Sin navegador (aquí), la dirección es web.base.url."""
+        self.boveda.license_key = CLAVE_DE_PRUEBA
+        with patch(ENVIO, return_value=_respuesta(token=token_de_prueba(self.env))) as envio:
+            self.boveda.action_activate()
+        enviado = envio.call_args.kwargs['json']
+        self.assertIs(enviado['is_production'], True)
+        self.assertEqual(enviado['base_url'], self.boveda._get_base_url())
+
+        cp = self.env['ir.config_parameter'].sudo()
+        (cp.set_str if hasattr(cp, 'set_str') else cp.set_param)('database.is_neutralized', 'True')
+        por_base = self._por_base()
+        por_base.license_key = CLAVE_DE_PRUEBA
+        token = token_de_prueba(self.env, product_code=PRODUCTO_BASE)
+        with patch(ENVIO, return_value=_respuesta(token=token)) as envio:
+            por_base.action_activate()
+        self.assertIs(envio.call_args.kwargs['json']['is_production'], False)
+
     def test_la_clave_queda_como_la_conoce_el_servidor(self):
         # El servidor busca la clave tal cual (distingue mayúsculas). Activar
         # con ' dsi-test-test-test ' funciona porque se manda normalizada; si

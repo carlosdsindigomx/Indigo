@@ -119,15 +119,17 @@ class DsiLicenseController(http.Controller):
             odoo_version = str(data.get('odoo_version') or '').strip()
             module_version = str(data.get('module_version') or '').strip()
             license._check_usable(odoo_version or instance.odoo_version or '')
-            valores = {'date_last_heartbeat': fields.Datetime.now()}
+            ahora = fields.Datetime.now()
+            valores = {'date_last_heartbeat': ahora, 'date_last_seen': ahora}
             if instance.state != 'active':
                 # Liberada por el operador: ya no ocupa cupo y otra base pudo
                 # tomar su lugar, así que no se le renueva. Liberada por la
                 # propia base («Desactivar»): esa base borró su token y ya no
                 # manda heartbeat; si llega uno, es de otra empresa de la misma
                 # base (misma clave y RFC) que la sigue usando, y vuelve a
-                # ocupar el lugar si cabe.
-                if instance.released_by != 'client':
+                # ocupar el lugar si cabe. Liberada sola (un staging que dejó
+                # de contestar): sigue viva, y también vuelve si cabe.
+                if instance.released_by not in ('client', 'auto'):
                     raise UserError(
                         "Esta base fue liberada de la licencia. Vuelve a activarla desde la "
                         "ventana de licencia.")
