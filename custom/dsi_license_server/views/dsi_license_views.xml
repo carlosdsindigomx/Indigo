@@ -60,6 +60,10 @@
                             <field name="date_start"/>
                             <field name="date_end"/>
                             <field name="max_instances"/>
+                            <field name="production_url" widget="url"
+                                   placeholder="https://cliente.odoo.com"/>
+                            <field name="staging_prefix" invisible="not production_url"
+                                   placeholder="Lo de antes del primer punto de la URL de producción"/>
                             <field name="odoo_versions"/>
                             <field name="sale_reference"/>
                         </group>
@@ -72,9 +76,14 @@
                                     <field name="base_url" string="URL base"/>
                                     <field name="odoo_version" string="Versión de Odoo"/>
                                     <field name="module_version" string="Versión del módulo"/>
-                                    <field name="is_production" string="Producción"/>
+                                    <field name="environment" widget="badge"
+                                           decoration-success="environment == 'production'"
+                                           decoration-info="environment == 'staging'"/>
+                                    <field name="is_production" string="Dice ser producción" optional="hide"/>
                                     <field name="date_first_activation" string="Primera activación"/>
                                     <field name="date_last_heartbeat" string="Último heartbeat"/>
+                                    <field name="date_last_seen" optional="show"/>
+                                    <field name="date_last_ping" optional="hide"/>
                                     <field name="state" widget="badge"
                                            decoration-success="state == 'active'"
                                            decoration-muted="state == 'inactive'"/>
