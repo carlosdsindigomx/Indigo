@@ -5,6 +5,7 @@ y el servidor de licencias, antes de dar la prueba, le pide el reto a la URL
 declarada. Estas pruebas cuidan que el reto solo lo conteste una solicitud en
 curso y vigente, y que la base solo pida prueba si es accesible desde internet.
 """
+import hashlib
 from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
@@ -198,3 +199,16 @@ class TestRetoPorHttp(HttpCase):
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(respuesta.text, 'secreto-de-prueba')
         self.assertEqual(self.url_open('/dsi/license/v1/challenge?id=otro').status_code, 404)
+
+    def test_la_url_contesta_la_huella_de_esta_base(self):
+        """El servidor de licencias pregunta aquí si la base sigue viva: un
+        staging de Odoo.sh no manda heartbeat. Contesta la huella del número
+        con el UUID de la base (como vida.huella del servidor), nunca el UUID."""
+        numero = 'ab' * 16
+        uuid = self.env['dsi.license.client.state']._get_db_uuid()
+        respuesta = self.url_open(f'/dsi/license/v1/ping?n={numero}')
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.text, hashlib.sha256(f"{numero}:{uuid}".encode()).hexdigest())
+        self.assertNotIn(uuid, respuesta.text)
+        self.assertEqual(self.url_open('/dsi/license/v1/ping?n=no-es-un-numero').status_code, 404)
+        self.assertEqual(self.url_open('/dsi/license/v1/ping').status_code, 404)

@@ -901,9 +901,33 @@ SI ALGUN DIA HAY QUE GENERAR UN PAR NUEVO
   pagina para que la fila abra el pago.
 
   DE 0.4.2 A 0.5.0
-  Se actualiza solo dsi_cfdi_vault, a 18.0.0.5.0, 19.0.0.5.0 o
-  20.0.0.5.0: dsi_cfdi_sat_sync y dsi_license_client no cambian. El
-  comando de arriba sirve igual.
+  Se actualizan dsi_cfdi_vault, a 18.0.0.5.0, 19.0.0.5.0 o 20.0.0.5.0,
+  y dsi_license_client, a 18.0.0.2.1, 19.0.0.2.1 o 20.0.0.3.1:
+  dsi_cfdi_sat_sync no cambia. El comando de arriba sirve igual.
+
+  Antes, el servidor de licencias (19.0.0.3.0, en el repositorio de
+  Indigo). Cada licencia lleva una "URL de produccion" (la que usan sus
+  usuarios, por ejemplo https://obi-dsindigo.odoo.com) y, si la
+  produccion tiene dominio propio, un "Prefijo de staging" (el nombre del
+  proyecto en Odoo.sh; si no, sale de la URL: obi-dsindigo). Con ellas:
+    - La licencia solo se activa en produccion (esa direccion o la
+      .odoo.com del proyecto) y en sus staging (las direcciones que
+      empiezan con el prefijo y un guion, como
+      obi-dsindigo-staging-42709495.dev.odoo.com, tambien las ramas de
+      desarrollo). En otra direccion se rechaza; las bases que ya estaban
+      activas ahi siguen renovando.
+    - Un staging que deja de contestar se libera solo: al activar otro con
+      el cupo lleno, en ese momento; si no, tras 3 dias (parametro
+      dsi_license_server.staging_dias_sin_respuesta).
+    - Una produccion nueva (otra base en la misma direccion, por ejemplo
+      al restaurar un respaldo) reemplaza a la anterior si esta ya no
+      contesta. La que contesta nunca se libera.
+  El heartbeat no sirve para saber si una base sigue viva: Odoo.sh
+  neutraliza los staging y eso apaga sus tareas programadas. El servidor
+  le pregunta a la base en la ruta /dsi/license/v1/ping de esta version
+  del cliente; una base con el cliente anterior no contesta y se libera
+  cuando otra necesita su lugar (sigue funcionando hasta que vence su
+  token). Sin URL de produccion la licencia funciona como antes.
 
   Desde esta version "Por revisar" (Discrepancias > Por revisar) es la
   vista general: cada renglon de cada submenu de Discrepancias es un

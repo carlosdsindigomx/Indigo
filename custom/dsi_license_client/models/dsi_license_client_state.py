@@ -10,6 +10,7 @@ from markupsafe import Markup
 
 from odoo import _, api, fields, models, release
 from odoo.exceptions import RedirectWarning, UserError
+from odoo.http import request
 from odoo.tools import format_date
 from odoo.tools.safe_eval import safe_eval
 
@@ -477,6 +478,21 @@ class DsiLicenseClientState(models.Model):
     def _get_base_url(self):
         return _param(self.env, 'web.base.url')
 
+    def _get_activation_url(self):
+        """La dirección desde la que se activa: la del navegador de quien
+        pulsa «Activar». web.base.url solo cambia cuando entra un
+        administrador con contraseña, así que en un staging recién copiado de
+        producción todavía dice la de producción, y el servidor lo tomaba por
+        producción. Sin petición (una tarea programada), web.base.url."""
+        if request and getattr(request, 'httprequest', None):
+            return request.httprequest.host_url.rstrip('/')
+        return self._get_base_url()
+
+    def _is_production(self):
+        """Falso si Odoo neutralizó la base: los staging de Odoo.sh y las
+        copias de prueba. Una base de producción nunca está neutralizada."""
+        return _param(self.env, 'database.is_neutralized').strip().lower() not in ('1', 'true')
+
     def _get_module_version(self):
         module = self.env['ir.module.module'].sudo().search([('name', '=', 'dsi_license_client')], limit=1)
         return module.installed_version or False
@@ -932,8 +948,8 @@ class DsiLicenseClientState(models.Model):
             'db_uuid': self._get_db_uuid(),
             'odoo_version': release.version,
             'module_version': self._get_module_version(),
-            'base_url': self._get_base_url(),
-            'is_production': True,
+            'base_url': self._get_activation_url(),
+            'is_production': self._is_production(),
             'product_code': self.product_code,
         }
         try:
