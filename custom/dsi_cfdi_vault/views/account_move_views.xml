@@ -64,6 +64,16 @@
         <field name="model">account.move</field>
         <field name="inherit_id" ref="account.view_account_invoice_filter"/>
         <field name="arch" type="xml">
+            <!-- Los de tipo de Odoo («Facturas», «Recibos», «Notas de
+                 crédito») son solo de clientes: estos separan los dos lados,
+                 con sus notas de crédito y recibos. -->
+            <filter name="out_refund" position="after">
+                <separator/>
+                <filter string="Emitidas (clientes)" name="filter_dsi_emitidas"
+                        domain="[('dsi_cfdi_direction', '=', 'issued')]"/>
+                <filter string="Recibidas (proveedores)" name="filter_dsi_recibidas"
+                        domain="[('dsi_cfdi_direction', '=', 'received')]"/>
+            </filter>
             <filter name="draft" position="after">
                 <filter string="Sin CFDI vinculado" name="filter_no_cfdi_document"
                         domain="[('cfdi_document_ids', '=', False), ('move_type', '!=', 'entry')]"
@@ -96,15 +106,25 @@
                 <filter string="Estado bóveda" name="group_by_dsi_vault_sat_state"
                         context="{'group_by': 'dsi_vault_sat_state'}"/>
             </filter>
+            <!-- Primero en «Agrupar por»: con él abre «Facturas sin CFDI»,
+                 como «CFDI sin factura» en clientes y proveedores. -->
+            <filter name="salesperson" position="before">
+                <filter string="Emitidas / recibidas" name="group_dsi_cfdi_direction"
+                        context="{'group_by': 'dsi_cfdi_direction'}"/>
+            </filter>
         </field>
     </record>
 
+    <!-- Abre en las publicadas, agrupadas en emitidas y recibidas, con la
+         búsqueda de facturas (la que Odoo le daba por omisión, con los
+         filtros de la Bóveda). -->
     <record id="action_move_no_cfdi_document" model="ir.actions.act_window">
         <field name="name">Facturas sin CFDI</field>
         <field name="res_model">account.move</field>
         <field name="view_mode">list,form</field>
         <field name="domain">[('cfdi_document_ids', '=', False), ('move_type', '!=', 'entry'), ('state', '!=', 'cancel')]</field>
-        <field name="context">{'search_default_posted': 1}</field>
+        <field name="search_view_id" ref="account.view_account_invoice_filter"/>
+        <field name="context">{'search_default_posted': 1, 'search_default_group_dsi_cfdi_direction': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 No hay facturas sin CFDI de respaldo.

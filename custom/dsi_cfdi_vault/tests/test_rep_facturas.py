@@ -21,8 +21,8 @@ Lo que más cuidan estas pruebas:
     lo mismo (una copia del XML por factura, un documento por REP);
   * corregir la empresa o la dirección del REP lo vuelve a ligar, y no se
     lleva el documento de la otra empresa;
-  * «Pago (REP) de factura fuera de Odoo» solo para REP desde la fecha de
-    corte; los anteriores, en la lista en vivo.
+  * «Pago (REP) de factura fuera de Odoo» para todo REP sin factura, también
+    los viejos (desde 0.5.0 no hay fecha de corte): lo mismo que la lista.
 
 Usa una empresa mexicana en pesos con el catálogo de México, como
 test_estado_boveda.py: la conversión pasa por el import de CFDI de Odoo.
@@ -33,7 +33,6 @@ import zipfile
 from datetime import date
 from unittest.mock import patch
 
-from freezegun import freeze_time
 from lxml import etree
 
 from odoo import Command, fields
@@ -43,8 +42,6 @@ from odoo.tools import mimetypes
 from odoo.tools.safe_eval import safe_eval
 
 from odoo.addons.dsi_cfdi_vault.models.cfdi_conceptos import _bytes_de_adjunto
-from odoo.addons.dsi_cfdi_vault.models.cfdi_payment_line import PARAMETRO_CORTE
-from odoo.addons.dsi_license_client.models.dsi_license_client_state import _param
 from odoo.addons.dsi_license_client.tests.common import activar_licencia
 
 from .test_conversion_factura import RFC_EMISOR, RFC_RECEPTOR
@@ -169,11 +166,6 @@ class TestRepFacturas(TransactionCase):
         cls.Linea = cls.env['dsi.cfdi.payment.line']
         cls.Inconsistencia = cls.env['dsi.cfdi.inconsistency']
         cls.Documento = cls.env['l10n_mx_edi.document']
-        # La fecha de corte la fija la instalación (hoy). Aquí, una fija: los
-        # REP de octubre de 2026 van después y los de septiembre, antes.
-        # Odoo 20 cambió set_param por accesores tipados.
-        cp = cls.env['ir.config_parameter'].sudo()
-        (cp.set_str if hasattr(cp, 'set_str') else cp.set_param)(PARAMETRO_CORTE, '2026-10-01')
         cls.contador = 0
 
     # -- Ayudantes -------------------------------------------------------
@@ -895,7 +887,8 @@ class TestRepFacturas(TransactionCase):
 
         self.Doc._backfill_lineas_de_pago()
         primera = conteos()
-        self.assertEqual(primera[1:], (4, 2, 1, 2, 1))
+        # Los dos «fuera de Odoo»: desde 0.5.0 también el de septiembre.
+        self.assertEqual(primera[1:], (4, 2, 1, 2, 2))
         self.Doc._backfill_lineas_de_pago()
         self.assertEqual(conteos(), primera)
 
@@ -941,12 +934,14 @@ class TestRepFacturas(TransactionCase):
 
     # -- «Pago (REP) de factura fuera de Odoo» --------------------------------
 
-    def test_rep_sin_factura_solo_desde_el_corte_y_se_resuelve_al_ligar(self):
+    def test_rep_sin_factura_de_cualquier_fecha_y_se_resuelve_al_ligar(self):
+        """Hasta 0.4.x, solo los REP desde la fecha de corte; desde 0.5.0,
+        todos, como la lista del menú."""
         uuid_factura = self._uuid()
-        antes_del_corte = self._rep((uuid_factura, 500.0), fecha='2026-09-15')
+        viejo = self._rep((uuid_factura, 500.0), fecha='2025-09-15')
         despues = self._rep((uuid_factura, 300.0), (self._uuid(), 10.0))
-        (antes_del_corte | despues)._ligar_reps()
-        self.assertFalse(self._sin_factura(antes_del_corte))
+        (viejo | despues)._ligar_reps()
+        self.assertEqual(len(self._sin_factura(viejo)), 1, "también un REP viejo")
         registros = self._sin_factura(despues)
         self.assertEqual(len(registros), 2, "uno por documento relacionado")
         self.assertEqual(registros.payment_line_id, despues.dsi_payment_line_ids)
@@ -974,18 +969,9 @@ class TestRepFacturas(TransactionCase):
         self._sat_dice(despues, 'cancelled')
         self.assertEqual((registros - primero).state, 'resolved')
 
-    def test_el_corte_es_la_fecha_de_mexico(self):
-        """El corte lo fija la actualización, que corre como el sistema y sin
-        zona horaria. A las 20:55 en México ya es el día siguiente en UTC, y el
-        corte quedaba un día adelante: los REP de ese día ya no se guardaban."""
-        self.env['ir.config_parameter'].sudo().search([('key', '=', PARAMETRO_CORTE)]).unlink()
-        with freeze_time('2026-10-28 02:55:00'):
-            corte = self.Linea.with_context(tz=False)._corte_rep_sin_factura()
-        self.assertEqual(corte, date(2026, 10, 27))
-        self.assertEqual(_param(self.env, PARAMETRO_CORTE), '2026-10-27')
-
-    def test_la_lista_en_vivo_tiene_los_anteriores_al_corte(self):
-        """Sin los REP cancelados ni los archivados, como «Por revisar»."""
+    def test_la_lista_en_vivo_y_por_revisar_tienen_los_mismos(self):
+        """Sin los REP cancelados ni los archivados, también los viejos: la
+        lista del menú y sus registros en «Por revisar» son los mismos."""
         _doc, compra = self._compra()
         viejo = self._rep((self._uuid(), 500.0), (compra.l10n_mx_edi_cfdi_uuid, 10.0), fecha='2026-09-15')
         cancelado = self._rep((self._uuid(), 50.0), fecha='2026-09-15')
@@ -996,7 +982,8 @@ class TestRepFacturas(TransactionCase):
         accion = self.env.ref('dsi_cfdi_vault.action_dsi_cfdi_payment_line_no_invoice')
         en_la_lista = self.Linea.with_user(self.usuario).search(safe_eval(accion.domain))
         self.assertEqual(en_la_lista, viejo.dsi_payment_line_ids.filtered(lambda l: not l.invoice_id))
-        self.assertFalse(self._sin_factura(viejo), "antes del corte no se guarda")
+        self.assertEqual(self._sin_factura(viejo).payment_line_id, en_la_lista)
+        self.assertFalse(self._sin_factura(cancelado | archivado).filtered(lambda r: r.state != 'resolved'))
 
     def test_la_lista_sin_asiento_de_pago(self):
         """«Pagos (REP) sin asiento de pago»: los que no están vinculados a

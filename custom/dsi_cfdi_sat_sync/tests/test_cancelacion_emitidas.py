@@ -44,6 +44,7 @@ from odoo.tests import tagged
 
 from odoo.addons.dsi_cfdi_sat_sync.models.account_move import DISPARO_DE_LA_TRANSACCION
 from odoo.addons.dsi_cfdi_vault.models.cfdi_conceptos import _bytes_de_adjunto
+from odoo.addons.dsi_cfdi_vault.models.listas_del_menu import LISTAS
 from odoo.addons.dsi_cfdi_vault.tests.test_factura_como_odoo import cfdi_xml
 from odoo.addons.dsi_license_client.tests.common import activar_licencia
 from odoo.addons.l10n_mx_edi.tests.common import TestMxEdiCommon
@@ -188,8 +189,14 @@ class TestCancelacionEmitidas(TestMxEdiCommon):
         return self.Inconsistencia.search(dominio)
 
     def _vivos(self, factura):
-        """Las discrepancias sin resolver de la factura, {tipo: registro}."""
-        return {r.kind: r for r in self._registros(factura).filtered(lambda r: r.state != 'resolved')}
+        """Las discrepancias de estatus sin resolver de la factura, {tipo:
+        registro}. Sin las de las listas del menú (desde 0.5.0 también están
+        en «Por revisar»: una venta sin su CFDI en la Bóveda es «Factura sin
+        CFDI», y una refacturada con el CFDI anterior cancelado aún ligado,
+        «CFDI cancelado que sigue contabilizado»): de esas se encarga
+        test_listas_por_revisar.py de dsi_cfdi_vault."""
+        return {r.kind: r for r in self._registros(factura).filtered(
+            lambda r: r.state != 'resolved' and r.kind not in LISTAS)}
 
     def _disparos(self):
         return self.env['ir.cron.trigger'].sudo().search_count([('cron_id', '=', self.cron.id)])

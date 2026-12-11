@@ -17,7 +17,6 @@ from odoo.tests.common import new_test_user
 from odoo.tools import float_compare
 
 from odoo.addons.dsi_cfdi_vault.models.cfdi_conceptos import _bytes_de_adjunto
-from odoo.addons.dsi_cfdi_vault.models.cfdi_payment_line import PARAMETRO_CORTE
 from odoo.addons.dsi_license_client.tests.common import activar_licencia
 
 from .test_conversion_factura import RFC_EMISOR, RFC_RECEPTOR
@@ -29,8 +28,7 @@ def empresa_mx(cls, login):
     """En setUpClass: la empresa MX en pesos con el catálogo de México, USD
     activo, la licencia vigente, el diario de compras y el banco, el proveedor
     y el cliente, un Usuario de la Bóveda (`usuario`) y uno que solo factura
-    (`facturacion`), y el corte de «Pago (REP) de factura fuera de Odoo» fijo
-    en 2026-10-01."""
+    (`facturacion`)."""
     mxn = cls.env.ref('base.MXN')
     mxn.active = True
     cls.mxn = mxn
@@ -64,9 +62,6 @@ def empresa_mx(cls, login):
     cls.facturacion = new_test_user(
         cls.env, login=f'{login}-facturacion', groups='base.group_user,account.group_account_invoice',
         company_id=cls.company.id, company_ids=[Command.set(cls.company.ids)])
-    # Odoo 20 cambió set_param por accesores tipados.
-    cp = cls.env['ir.config_parameter'].sudo()
-    (cp.set_str if hasattr(cp, 'set_str') else cp.set_param)(PARAMETRO_CORTE, '2026-10-01')
 
 
 def _documento_odoo(case, factura, uuid, estado='invoice_received'):

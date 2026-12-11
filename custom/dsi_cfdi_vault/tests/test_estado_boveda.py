@@ -272,9 +272,10 @@ class TestEstadoBoveda(TransactionCase):
         self.assertFalse(self._por_revisar(factura))
         self.assertEqual(self._registros(factura), registro)
 
-        # Los botones de la factura y del CFDI la cuentan.
-        self.assertEqual(factura.dsi_inconsistency_count, 1)
-        self.assertEqual(doc.dsi_inconsistency_count, 1)
+        # Los botones de la factura y del CFDI la cuentan, junto con su renglón
+        # de «CFDI cancelados que siguen contabilizados» (desde 0.5.0).
+        self.assertEqual(factura.dsi_inconsistency_count, 2)
+        self.assertEqual(doc.dsi_inconsistency_count, 2)
 
     def test_venta_cancelada_en_odoo_con_boveda_vigente_es_diferencia(self):
         factura, doc = self._venta_cancelada_con_boveda_vigente()

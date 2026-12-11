@@ -694,7 +694,7 @@ class TestInconsistencias(TransactionCase):
 
         self.efos._import_csv_bytes(csv_sat([(PRESUNTO, 'Desvirtuado')]))
         self.assertEqual(definitivo.state, 'resolved')
-        self.assertEqual(doc.dsi_inconsistency_count, 0)
+        self.assertEqual(doc.dsi_inconsistency_count, 1, "solo su renglón de «CFDI sin factura» (desde 0.5.0)")
 
     def test_la_revision_del_periodo_registra_facturas_sin_cfdi(self):
         """El asistente revisa también las facturas de proveedor sin CFDI en la

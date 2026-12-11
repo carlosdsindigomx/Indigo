@@ -6,6 +6,9 @@ from . import cfdi_conceptos
 from . import cfdi_to_bill
 from . import cfdi_payment_line
 from . import rep_pagos
+# Después de rep_pagos y antes de ppd_sin_rep: sus detectores van después
+# de la liga de los REP con sus pagos, y las compras PPD sin REP, al final.
+from . import listas_del_menu
 from . import ppd_sin_rep
 from . import cfdi_nomina
 from . import l10n_mx_edi_document

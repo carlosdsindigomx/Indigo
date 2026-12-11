@@ -166,8 +166,8 @@
     </record>
 
     <!-- Lista en vivo, como «CFDI sin factura»: lo que los REP pagan y no está
-         en Odoo. Los REP desde la fecha de corte además quedan en «Por
-         revisar»; los anteriores solo salen aquí. Los REP cancelados o
+         en Odoo. Cada renglón además queda en «Por revisar» (desde 0.5.0,
+         sin fecha de corte). Los REP cancelados o
          archivados no cuentan, como en «Por revisar», ni las facturas que
          están en otra empresa del mismo RFC (la sucursal): esas sí están en
          Odoo. -->

@@ -1,8 +1,8 @@
 <odoo>
-    <!-- Primero la fecha de corte de «Pago (REP) de factura fuera de Odoo»:
-         la de la instalación o la actualización a 0.2.0, y solo si no está.
-         Así los REP que ya estaban guardados no llenan «Por revisar». -->
-    <function model="dsi.cfdi.payment.line" name="_corte_rep_sin_factura"/>
+    <!-- 0.5.0: «Por revisar» tiene todos los renglones de «Pagos (REP) de
+         facturas fuera de Odoo», también los de antes de la fecha de corte
+         que fijaba la 0.2.0. Ese parámetro ya no se lee: se borra. -->
+    <delete model="ir.config_parameter" search="[('key', '=', 'dsi_cfdi_vault.rep_sin_factura_desde')]"/>
     <!-- La dirección de los CFDI ya guardados con el RFC de su empresa (antes
          se comparaba el texto tal cual): decide si un REP se liga a compras o
          a ventas. Solo escribe los que cambian. -->
@@ -26,6 +26,8 @@
     <function model="l10n_mx_edi.document" name="_quitar_pagos_recibidos_del_menu_de_odoo"/>
     <!-- 0.3.0: la primera revisión de discrepancias (con las compras PPD
          pagadas sin REP de todo el histórico, o desde el corte opcional)
-         corre en cuanto Odoo se levanta, sin esperar al día siguiente. -->
+         corre en cuanto Odoo se levanta, sin esperar al día siguiente. Desde
+         0.5.0 también llena «Por revisar» con los renglones de las listas del
+         menú Discrepancias. -->
     <function model="dsi.cfdi.inconsistency" name="_programar_revision"/>
 </odoo>
