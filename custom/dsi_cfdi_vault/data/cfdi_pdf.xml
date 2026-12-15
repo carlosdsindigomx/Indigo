@@ -1,0 +1,13 @@
+<odoo>
+
+    <!-- Tope de «Descargar PDF (ZIP)»: cuántos CFDI por descarga. Se cambia en
+         Ajustes › Técnico › Parámetros del sistema; la actualización del
+         módulo no lo regresa a 100. -->
+    <data noupdate="1">
+        <record id="parametro_pdf_zip_limite" model="ir.config_parameter">
+            <field name="key">dsi_cfdi_vault.pdf_zip_limite</field>
+            <field name="value">100</field>
+        </record>
+    </data>
+
+</odoo>

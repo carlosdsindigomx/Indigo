@@ -6,7 +6,7 @@ Bóveda CFDI
 ===========
 Guarda todo CFDI recibido o emitido, esté o no contabilizado. Permite:
 
-- Importar XML/ZIP de CFDI manualmente, con deduplicación por UUID.
+- Importar XML/ZIP de CFDI manualmente, con deduplicación por UUID, y el PDF del emisor junto con su XML.
 - Conciliación automática contra facturas (account.move) por UUID.
 - Pantalla de CFDI que abre en los pendientes de conciliar, agrupados por mes del comprobante (el
   más reciente arriba), con filtros por estado de conciliación, tipo de comprobante y Emitidos /
@@ -39,6 +39,14 @@ Guarda todo CFDI recibido o emitido, esté o no contabilizado. Permite:
 - «Estado bóveda» en las facturas de clientes y proveedores, con los filtros «Diferencia SAT / bóveda»,
   «Discrepancia de estatus sin revisar» y «Cancelado en bóveda». Una compra cancelada en el SAT
   queda por revisar; el asiento no se toca.
+- PDF de cada CFDI en el clip de adjuntos y en el campo PDF, aunque haya llegado solo el XML (la
+  descarga masiva del SAT): la Bóveda lo arma desde el XML (emisor, receptor, conceptos, impuestos,
+  totales, tipo de cambio, complementos de pago y de nómina, sellos y código QR del SAT) en segundo
+  plano al llegar, o al abrirlo. Si llega el PDF original del emisor (Importar CFDI con el XML y su
+  PDF, o adjunto en el clip), se queda ese y no se genera otro. Cancelado en el SAT, el PDF generado
+  lleva la marca de agua «CANCELADO ANTE EL SAT». Al convertir o ligar el CFDI con una factura, la
+  póliza de su nómina o el asiento de su pago, el PDF se copia ahí con el XML. «Descargar PDF (ZIP)»
+  en Acciones de la lista, con tope por descarga (parámetro dsi_cfdi_vault.pdf_zip_limite, 100).
 - Verificación de estatus (vigente/cancelado) bajo demanda y automática (cron) contra el servicio público del SAT.
 - Cruce contra la lista 69-B (EFOS): botón «Actualizar listas del SAT» en la lista, carga manual de
   CSV o refresco automático semanal.
@@ -47,7 +55,7 @@ Guarda todo CFDI recibido o emitido, esté o no contabilizado. Permite:
 - Conciliación en cascada de 4 niveles: UUID exacto, RFC+total+fecha, sugerencias con score,
   y cola de asignación manual.
 """,
-    'version': '19.0.0.5.0',
+    'version': '19.0.0.6.0',
     'category': 'Accounting/Localizations',
     'author': "DS Indigo",
     'license': 'OPL-1',
@@ -60,6 +68,8 @@ Guarda todo CFDI recibido o emitido, esté o no contabilizado. Permite:
         'data/cfdi_payment_amounts.xml',
         'data/cfdi_payment_lines.xml',
         'data/cfdi_nomina.xml',
+        'data/cfdi_pdf.xml',
+        'report/cfdi_pdf_report.xml',
         'views/cfdi_inconsistency_views.xml',
         'views/cfdi_payment_line_views.xml',
         'views/cfdi_document_views.xml',
@@ -72,6 +82,7 @@ Guarda todo CFDI recibido o emitido, esté o no contabilizado. Permite:
         'views/account_move_views.xml',
         'views/rep_pago_views.xml',
         'views/cfdi_to_bill_actions.xml',
+        'views/cfdi_pdf_actions.xml',
         'views/cfdi_vault_setup_wizard_views.xml',
         'data/cfdi_vault_setup_todo.xml',
         'views/cfdi_vault_menus.xml',
@@ -79,6 +90,9 @@ Guarda todo CFDI recibido o emitido, esté o no contabilizado. Permite:
     'assets': {
         'web.assets_backend': [
             'dsi_cfdi_vault/static/src/**/*',
+        ],
+        'web.report_assets_common': [
+            'dsi_cfdi_vault/static/report/cfdi_pdf.scss',
         ],
     },
     'installable': True,
