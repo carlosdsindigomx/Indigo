@@ -128,6 +128,9 @@ class CfdiDocument(models.Model):
         # o importada por Odoo) se vinculan a ella en lugar de crear otra: es
         # la misma conciliación por UUID exacto que corre al importar.
         ya_facturados = descartados.pop(self._motivo_ya_facturado(), self.env['cfdi.document'])
+        # El PDF de cada uno, antes de pasarlo a la factura: los que aún no lo
+        # tienen se generan ahora, todos juntos (cfdi_pdf.py).
+        (convertibles | ya_facturados)._asegurar_pdf()
         if ya_facturados:
             self._match_by_uuid(ya_facturados)
         if not convertibles and not ya_facturados:
@@ -762,17 +765,20 @@ class CfdiDocument(models.Model):
 
         Es lo que da la vista previa: el XML nunca llega a ser el adjunto
         principal de la factura, y sin PDF el contador la abre sin ver el
-        comprobante. Es copia por lo mismo que el XML.
+        comprobante. Es copia por lo mismo que el XML, y queda entre las
+        copias del CFDI para actualizarla si su PDF cambia (cfdi_pdf.py).
         """
         self.ensure_one()
         pdf = self.pdf_attachment_id
         contenido = _bytes_de_adjunto(pdf) if pdf else b''
         if not contenido:
             return self.env['ir.attachment']
-        return self.env['ir.attachment'].create({
+        copia = self.env['ir.attachment'].create({
             'name': pdf.name or f"{self.uuid}.pdf",
             'raw': contenido,
             'mimetype': 'application/pdf',
             'res_model': 'account.move',
             'res_id': factura.id,
         })
+        self.sudo().dsi_pdf_copia_ids = [Command.link(copia.id)]
+        return copia

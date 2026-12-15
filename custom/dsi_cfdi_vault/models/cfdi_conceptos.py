@@ -38,8 +38,12 @@ def _bytes_de_adjunto(adjunto):
     devuelve un LocalBinaryFile —un manejador perezoso de archivo— cuyo
     contenido se obtiene de su propiedad `content`. El getattr cubre ambas
     sin ramificar por versión.
+
+    Siempre sin `bin_size`: el formulario lee sus registros con ese contexto
+    y entonces `raw` no es el archivo sino su tamaño («4.86 Kb»). Al abrir un
+    CFDI se genera su PDF, y el XML llegaba así.
     """
-    raw = adjunto.raw
+    raw = adjunto.with_context(bin_size=False).raw
     return getattr(raw, 'content', raw)
 
 

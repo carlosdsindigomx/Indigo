@@ -11,6 +11,8 @@ from . import rep_pagos
 from . import listas_del_menu
 from . import ppd_sin_rep
 from . import cfdi_nomina
+from . import cfdi_pdf
 from . import l10n_mx_edi_document
 from . import res_partner
+from . import ir_attachment
 from . import dsi_license_client_state

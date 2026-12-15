@@ -1,0 +1,15 @@
+<odoo>
+
+    <!-- «Descargar PDF (ZIP)» en Acciones de la lista: los que aún no tienen
+         PDF se generan antes. El tope sale del parámetro del sistema
+         dsi_cfdi_vault.pdf_zip_limite (100 si no existe). -->
+    <record id="action_cfdi_descargar_pdf_zip" model="ir.actions.server">
+        <field name="name">Descargar PDF (ZIP)</field>
+        <field name="model_id" ref="model_cfdi_document"/>
+        <field name="binding_model_id" ref="model_cfdi_document"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_descargar_pdf_zip()</field>
+    </record>
+
+</odoo>

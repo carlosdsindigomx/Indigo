@@ -8,7 +8,11 @@
                 <field name="state" invisible="1"/>
                 <group invisible="state == 'done'">
                     <field name="company_id" groups="base.group_multi_company"/>
-                    <field name="attachment_ids" widget="many2many_binary" string="Archivos XML o ZIP"/>
+                    <field name="attachment_ids" widget="many2many_binary" string="Archivos XML, PDF o ZIP"/>
+                    <div class="text-muted" colspan="2">
+                        El PDF del emisor se queda con el XML que se llama igual (o con el CFDI cuyo folio
+                        fiscal trae). A los que llegan sin PDF, la Bóveda les genera uno desde el XML.
+                    </div>
                 </group>
                 <group invisible="state != 'done'">
                     <div class="row text-center mb-3">
@@ -21,6 +25,10 @@
                             <span class="text-muted">Duplicados</span>
                         </div>
                         <div class="col">
+                            <h2><field name="pdf_count" readonly="1"/></h2>
+                            <span class="text-muted">PDF adjuntados</span>
+                        </div>
+                        <div class="col">
                             <h2><field name="error_count" readonly="1"/></h2>
                             <span class="text-muted">Con error</span>
                         </div>
@@ -30,6 +38,7 @@
                             <field name="name"/>
                             <field name="state" widget="badge"
                                    decoration-success="state == 'imported'"
+                                   decoration-info="state == 'pdf'"
                                    decoration-warning="state == 'duplicate'"
                                    decoration-danger="state == 'error'"/>
                             <field name="message"/>

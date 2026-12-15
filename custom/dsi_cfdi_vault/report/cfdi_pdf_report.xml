@@ -1,0 +1,417 @@
+<odoo>
+
+    <!-- Carta, como se imprime en México, con márgenes chicos: el pie lleva el
+         folio fiscal y la página. -->
+    <record id="paperformat_cfdi" model="report.paperformat">
+        <field name="name">CFDI de la Bóveda (carta)</field>
+        <field name="default" eval="False"/>
+        <field name="format">Letter</field>
+        <field name="orientation">Portrait</field>
+        <field name="margin_top">8</field>
+        <field name="margin_bottom">14</field>
+        <field name="margin_left">7</field>
+        <field name="margin_right">7</field>
+        <field name="header_line" eval="False"/>
+        <field name="header_spacing">0</field>
+        <field name="dpi">90</field>
+    </record>
+
+    <!-- Sin binding_model_id: no sale en el menú Imprimir. El PDF lo genera la
+         Bóveda y queda en el clip y en el campo PDF (cfdi_pdf.py). -->
+    <record id="action_report_cfdi_pdf" model="ir.actions.report">
+        <field name="name">Representación impresa del CFDI</field>
+        <field name="model">cfdi.document</field>
+        <field name="report_type">qweb-pdf</field>
+        <field name="report_name">dsi_cfdi_vault.report_cfdi_document</field>
+        <field name="print_report_name">object.uuid</field>
+        <field name="paperformat_id" ref="paperformat_cfdi"/>
+    </record>
+
+    <!-- Una tabla de impuestos (de un concepto, de un documento relacionado o
+         de un pago), en letra chica, debajo de su renglón. -->
+    <template id="report_cfdi_impuestos">
+        <table class="o_dsi_cfdi_impuestos">
+            <tr t-foreach="impuestos" t-as="imp">
+                <td class="o_dsi_cfdi_impuesto_tipo"><t t-out="imp['tipo']"/> <t t-out="imp['impuesto']"/></td>
+                <td><t t-out="imp['factor']"/> <t t-out="imp['tasa']"/></td>
+                <td t-if="imp['base']">Base <t t-out="imp['base']"/></td>
+                <td t-else=""/>
+                <td class="text-end"><t t-if="imp['importe']">Importe <t t-out="imp['importe']"/></t></td>
+            </tr>
+        </table>
+    </template>
+
+    <template id="report_cfdi_document">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-set="d" t-value="datos[doc.id]"/>
+                <!-- Un encabezado y un pie por CFDI (el pie, después del
+                     artículo), en el orden de los artículos: Odoo los empareja
+                     por posición al generar varios PDF en una sola llamada. -->
+                <div class="header o_dsi_cfdi_cabeza"/>
+                <div class="article o_dsi_cfdi" t-att-data-oe-model="doc._name" t-att-data-oe-id="doc.id">
+                    <div class="page">
+                        <div t-if="d['cancelado'] and report_type == 'html'" class="o_dsi_cfdi_marca_html">CANCELADO ANTE EL SAT</div>
+
+                        <!-- Emisor y datos del comprobante -->
+                        <table class="o_dsi_cfdi_encabezado">
+                            <tr>
+                                <td class="o_dsi_cfdi_emisor">
+                                    <div class="o_dsi_cfdi_emisor_nombre" t-out="d['emisor']['nombre'] or d['emisor']['rfc']"/>
+                                    <div><span class="o_dsi_cfdi_etiqueta">RFC</span> <t t-out="d['emisor']['rfc']"/></div>
+                                    <div t-if="d['emisor']['regimen']"><span class="o_dsi_cfdi_etiqueta">Régimen fiscal</span> <t t-out="d['emisor']['regimen']"/></div>
+                                    <div t-if="d['lugar_expedicion']"><span class="o_dsi_cfdi_etiqueta">Lugar de expedición</span> <t t-out="d['lugar_expedicion']"/></div>
+                                </td>
+                                <td class="o_dsi_cfdi_folio">
+                                    <!-- El único h1 del CFDI: con él Odoo separa el PDF de cada uno. -->
+                                    <h1 class="o_dsi_cfdi_titulo" t-out="d['titulo']"/>
+                                    <table class="o_dsi_cfdi_datos">
+                                        <tr t-if="d['serie']"><th>Serie</th><td t-out="d['serie']"/></tr>
+                                        <tr t-if="d['folio']"><th>Folio</th><td t-out="d['folio']"/></tr>
+                                        <tr><th>Folio fiscal</th><td class="o_dsi_cfdi_uuid" t-out="d['timbre']['uuid']"/></tr>
+                                        <tr><th>Fecha de emisión</th><td t-out="d['fecha']"/></tr>
+                                        <tr><th>Fecha de certificación</th><td t-out="d['timbre']['fecha_timbrado']"/></tr>
+                                        <tr><th>Tipo de comprobante</th><td t-out="d['tipo_de_comprobante']"/></tr>
+                                        <tr><th>Versión</th><td>CFDI <t t-out="d['version']"/></td></tr>
+                                    </table>
+                                </td>
+                            </tr>
+                        </table>
+
+                        <!-- Receptor y condiciones -->
+                        <table class="o_dsi_cfdi_cajas">
+                            <tr>
+                                <td class="o_dsi_cfdi_caja">
+                                    <div class="o_dsi_cfdi_caja_titulo">Receptor</div>
+                                    <table class="o_dsi_cfdi_datos">
+                                        <tr><th>Nombre</th><td t-out="d['receptor']['nombre']"/></tr>
+                                        <tr><th>RFC</th><td t-out="d['receptor']['rfc']"/></tr>
+                                        <tr t-if="d['receptor']['domicilio_fiscal']"><th>Domicilio fiscal</th><td t-out="d['receptor']['domicilio_fiscal']"/></tr>
+                                        <tr t-if="d['receptor']['regimen']"><th>Régimen fiscal</th><td t-out="d['receptor']['regimen']"/></tr>
+                                        <tr t-if="d['receptor']['uso_cfdi']"><th>Uso del CFDI</th><td t-out="d['receptor']['uso_cfdi']"/></tr>
+                                        <tr t-if="d['receptor']['residencia_fiscal']"><th>Residencia fiscal</th><td t-out="d['receptor']['residencia_fiscal']"/></tr>
+                                        <tr t-if="d['receptor']['num_reg_id_trib']"><th>Núm. de registro tributario</th><td t-out="d['receptor']['num_reg_id_trib']"/></tr>
+                                    </table>
+                                </td>
+                                <td class="o_dsi_cfdi_separador"/>
+                                <td class="o_dsi_cfdi_caja">
+                                    <div class="o_dsi_cfdi_caja_titulo">Comprobante</div>
+                                    <table class="o_dsi_cfdi_datos">
+                                        <tr t-if="d['forma_pago']"><th>Forma de pago</th><td t-out="d['forma_pago']"/></tr>
+                                        <tr t-if="d['metodo_pago']"><th>Método de pago</th><td t-out="d['metodo_pago']"/></tr>
+                                        <tr t-if="d['moneda']"><th>Moneda</th><td t-out="d['moneda']"/></tr>
+                                        <tr t-if="d['tipo_cambio']"><th>Tipo de cambio</th><td t-out="d['tipo_cambio']"/></tr>
+                                        <tr t-if="d['condiciones_de_pago']"><th>Condiciones de pago</th><td t-out="d['condiciones_de_pago']"/></tr>
+                                        <tr t-if="d['exportacion']"><th>Exportación</th><td t-out="d['exportacion']"/></tr>
+                                        <tr t-if="d['no_certificado']"><th>Certificado del emisor</th><td t-out="d['no_certificado']"/></tr>
+                                        <tr t-if="d['confirmacion']"><th>Confirmación</th><td t-out="d['confirmacion']"/></tr>
+                                        <t t-if="d['informacion_global']">
+                                            <tr><th>Información global</th>
+                                                <td>Periodicidad <t t-out="d['informacion_global']['periodicidad']"/>,
+                                                    meses <t t-out="d['informacion_global']['meses']"/>,
+                                                    año <t t-out="d['informacion_global']['anio']"/></td></tr>
+                                        </t>
+                                    </table>
+                                </td>
+                            </tr>
+                        </table>
+
+                        <!-- CFDI relacionados -->
+                        <table t-if="d['relacionados']" class="o_dsi_cfdi_tabla">
+                            <thead><tr><th class="o_dsi_cfdi_col_relacion">CFDI relacionados</th><th>Folio fiscal</th></tr></thead>
+                            <tbody>
+                                <t t-foreach="d['relacionados']" t-as="grupo">
+                                    <tr t-foreach="grupo['uuids']" t-as="uuid_relacionado">
+                                        <td t-out="grupo['tipo_relacion']"/>
+                                        <td class="o_dsi_cfdi_uuid" t-out="uuid_relacionado"/>
+                                    </tr>
+                                </t>
+                            </tbody>
+                        </table>
+
+                        <!-- Conceptos -->
+                        <t t-set="con_descuento" t-value="any(c['descuento'] for c in d['conceptos'])"/>
+                        <table class="o_dsi_cfdi_tabla o_dsi_cfdi_conceptos">
+                            <thead>
+                                <tr>
+                                    <th class="o_dsi_cfdi_col_clave">Clave</th>
+                                    <th class="text-end o_dsi_cfdi_col_cantidad">Cantidad</th>
+                                    <th class="o_dsi_cfdi_col_unidad">Unidad</th>
+                                    <th>Descripción</th>
+                                    <th class="text-end o_dsi_cfdi_col_importe">Valor unitario</th>
+                                    <th t-if="con_descuento" class="text-end o_dsi_cfdi_col_importe">Descuento</th>
+                                    <th class="text-end o_dsi_cfdi_col_importe">Importe</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr t-foreach="d['conceptos']" t-as="concepto" class="o_dsi_cfdi_concepto">
+                                    <td>
+                                        <div t-out="concepto['clave_prod_serv']"/>
+                                        <div t-if="concepto['no_identificacion']" class="o_dsi_cfdi_chico" t-out="concepto['no_identificacion']"/>
+                                    </td>
+                                    <td class="text-end" t-out="concepto['cantidad']"/>
+                                    <td>
+                                        <div t-out="concepto['clave_unidad']"/>
+                                        <div t-if="concepto['unidad']" class="o_dsi_cfdi_chico" t-out="concepto['unidad']"/>
+                                    </td>
+                                    <td>
+                                        <div t-out="concepto['descripcion']"/>
+                                        <div t-if="concepto['objeto_imp']" class="o_dsi_cfdi_chico">Objeto de impuesto: <t t-out="concepto['objeto_imp']"/></div>
+                                        <div t-if="concepto['pedimentos']" class="o_dsi_cfdi_chico">Pedimento: <t t-out="', '.join(concepto['pedimentos'])"/></div>
+                                        <div t-if="concepto['cuenta_predial']" class="o_dsi_cfdi_chico">Cuenta predial: <t t-out="concepto['cuenta_predial']"/></div>
+                                        <div t-if="concepto['a_cuenta_de_terceros']" class="o_dsi_cfdi_chico">A cuenta de terceros: <t t-out="concepto['a_cuenta_de_terceros']"/></div>
+                                        <t t-if="concepto['impuestos']" t-call="dsi_cfdi_vault.report_cfdi_impuestos">
+                                            <t t-set="impuestos" t-value="concepto['impuestos']"/>
+                                        </t>
+                                    </td>
+                                    <td class="text-end" t-out="concepto['valor_unitario']"/>
+                                    <td t-if="con_descuento" class="text-end" t-out="concepto['descuento']"/>
+                                    <td class="text-end" t-out="concepto['importe']"/>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <!-- Totales: en un pago van en su complemento -->
+                        <table t-if="d['tipo'] != 'P'" class="o_dsi_cfdi_totales_bloque">
+                            <tr>
+                                <td class="o_dsi_cfdi_con_letra">
+                                    <t t-if="d['total_con_letra']">
+                                        <div class="o_dsi_cfdi_etiqueta">Importe con letra</div>
+                                        <div t-out="d['total_con_letra']"/>
+                                    </t>
+                                </td>
+                                <td class="o_dsi_cfdi_totales_celda">
+                                    <table class="o_dsi_cfdi_totales">
+                                        <tr><th>Subtotal</th><td t-out="d['subtotal']"/></tr>
+                                        <tr t-if="d['descuento']"><th>Descuento</th><td t-out="d['descuento']"/></tr>
+                                        <tr t-foreach="d['impuestos']" t-as="imp">
+                                            <th><t t-out="imp['impuesto']"/> <t t-if="imp['tipo'] == 'Retención'">retenido</t><t t-else="">trasladado</t>
+                                                <t t-if="imp['tasa']">(<t t-out="imp['factor']"/> <t t-out="imp['tasa']"/>)</t>
+                                                <t t-elif="imp['factor']">(<t t-out="imp['factor']"/>)</t></th>
+                                            <td t-out="imp['importe']"/>
+                                        </tr>
+                                        <tr t-foreach="d['impuestos_locales']" t-as="imp">
+                                            <th><t t-out="imp['tipo']"/> <t t-out="imp['nombre']"/> (<t t-out="imp['tasa']"/>%)</th>
+                                            <td t-out="imp['importe']"/>
+                                        </tr>
+                                        <tr class="o_dsi_cfdi_total"><th>Total <t t-out="d['moneda']"/></th><td t-out="d['total']"/></tr>
+                                    </table>
+                                </td>
+                            </tr>
+                        </table>
+
+                        <!-- Complemento de pagos -->
+                        <t t-if="d['pagos']">
+                            <div class="o_dsi_cfdi_seccion">Complemento de pagos <t t-out="d['pagos']['version']"/></div>
+                            <t t-foreach="d['pagos']['pagos']" t-as="pago">
+                                <table class="o_dsi_cfdi_tabla o_dsi_cfdi_pago">
+                                    <thead>
+                                        <tr>
+                                            <th>Pago <t t-out="pago_index + 1"/></th>
+                                            <th>Forma de pago</th>
+                                            <th>Moneda</th>
+                                            <th t-if="pago['tipo_cambio']">Tipo de cambio</th>
+                                            <th t-if="pago['num_operacion']">Núm. de operación</th>
+                                            <th class="text-end">Monto</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr>
+                                            <td t-out="pago['fecha']"/>
+                                            <td t-out="pago['forma']"/>
+                                            <td t-out="pago['moneda']"/>
+                                            <td t-if="pago['tipo_cambio']" t-out="pago['tipo_cambio']"/>
+                                            <td t-if="pago['num_operacion']" t-out="pago['num_operacion']"/>
+                                            <td class="text-end o_dsi_cfdi_fuerte" t-out="pago['monto']"/>
+                                        </tr>
+                                        <tr t-if="pago['cuenta_ordenante'] or pago['cuenta_beneficiaria']">
+                                            <td colspan="6" class="o_dsi_cfdi_chico">
+                                                <t t-if="pago['cuenta_ordenante']">Cuenta ordenante: <t t-out="pago['cuenta_ordenante']"/>. </t>
+                                                <t t-if="pago['cuenta_beneficiaria']">Cuenta beneficiaria: <t t-out="pago['cuenta_beneficiaria']"/>.</t>
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                <table class="o_dsi_cfdi_tabla o_dsi_cfdi_doctos">
+                                    <thead>
+                                        <tr>
+                                            <th>Documento relacionado</th>
+                                            <th>Serie y folio</th>
+                                            <th>Moneda</th>
+                                            <th class="text-end">Parcialidad</th>
+                                            <th class="text-end">Saldo anterior</th>
+                                            <th class="text-end">Importe pagado</th>
+                                            <th class="text-end">Saldo insoluto</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr t-foreach="pago['doctos']" t-as="docto">
+                                            <td>
+                                                <div class="o_dsi_cfdi_uuid" t-out="docto['id_documento']"/>
+                                                <div t-if="docto['equivalencia'] or docto['objeto_imp'] or docto['metodo_de_pago']" class="o_dsi_cfdi_chico">
+                                                    <t t-if="docto['equivalencia']">Equivalencia <t t-out="docto['equivalencia']"/>. </t>
+                                                    <t t-if="docto['objeto_imp']">Objeto de impuesto <t t-out="docto['objeto_imp']"/>. </t>
+                                                    <t t-if="docto['metodo_de_pago']">Método de pago <t t-out="docto['metodo_de_pago']"/>.</t>
+                                                </div>
+                                                <t t-if="docto['impuestos']" t-call="dsi_cfdi_vault.report_cfdi_impuestos">
+                                                    <t t-set="impuestos" t-value="docto['impuestos']"/>
+                                                </t>
+                                            </td>
+                                            <td t-out="docto['serie_folio']"/>
+                                            <td t-out="docto['moneda']"/>
+                                            <td class="text-end" t-out="docto['parcialidad']"/>
+                                            <td class="text-end" t-out="docto['saldo_anterior']"/>
+                                            <td class="text-end o_dsi_cfdi_fuerte" t-out="docto['pagado']"/>
+                                            <td class="text-end" t-out="docto['saldo_insoluto']"/>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                                <div t-if="pago['impuestos']" class="o_dsi_cfdi_impuestos_pago">
+                                    <div class="o_dsi_cfdi_etiqueta">Impuestos del pago</div>
+                                    <t t-call="dsi_cfdi_vault.report_cfdi_impuestos">
+                                        <t t-set="impuestos" t-value="pago['impuestos']"/>
+                                    </t>
+                                </div>
+                            </t>
+                            <table t-if="d['pagos']['totales']" class="o_dsi_cfdi_totales_bloque">
+                                <tr>
+                                    <td class="o_dsi_cfdi_con_letra"/>
+                                    <td class="o_dsi_cfdi_totales_celda">
+                                        <table class="o_dsi_cfdi_totales">
+                                            <tr t-foreach="d['pagos']['totales']" t-as="total"
+                                                t-att-class="'o_dsi_cfdi_total' if total_last else None">
+                                                <th t-out="total[0]"/><td t-out="total[1]"/>
+                                            </tr>
+                                        </table>
+                                    </td>
+                                </tr>
+                            </table>
+                        </t>
+
+                        <!-- Complemento de nómina -->
+                        <t t-foreach="d['nominas']" t-as="nomina">
+                            <div class="o_dsi_cfdi_seccion">Complemento de nómina <t t-out="nomina['version']"/></div>
+                            <table class="o_dsi_cfdi_cajas">
+                                <tr>
+                                    <td class="o_dsi_cfdi_caja">
+                                        <div class="o_dsi_cfdi_caja_titulo">Nómina</div>
+                                        <table class="o_dsi_cfdi_datos">
+                                            <tr><th>Tipo de nómina</th><td t-out="nomina['tipo']"/></tr>
+                                            <tr><th>Fecha de pago</th><td t-out="nomina['fecha_pago']"/></tr>
+                                            <tr><th>Periodo</th><td><t t-out="nomina['fecha_inicial']"/> al <t t-out="nomina['fecha_final']"/></td></tr>
+                                            <tr><th>Días pagados</th><td t-out="nomina['dias_pagados']"/></tr>
+                                            <tr t-if="nomina['registro_patronal']"><th>Registro patronal</th><td t-out="nomina['registro_patronal']"/></tr>
+                                            <tr t-if="nomina['curp_patron']"><th>CURP del patrón</th><td t-out="nomina['curp_patron']"/></tr>
+                                            <tr t-if="nomina['total_percepciones']"><th>Total de percepciones</th><td t-out="nomina['total_percepciones']"/></tr>
+                                            <tr t-if="nomina['total_deducciones']"><th>Total de deducciones</th><td t-out="nomina['total_deducciones']"/></tr>
+                                            <tr t-if="nomina['total_otros_pagos']"><th>Total de otros pagos</th><td t-out="nomina['total_otros_pagos']"/></tr>
+                                        </table>
+                                    </td>
+                                    <td class="o_dsi_cfdi_separador"/>
+                                    <td class="o_dsi_cfdi_caja">
+                                        <div class="o_dsi_cfdi_caja_titulo">Empleado</div>
+                                        <table class="o_dsi_cfdi_datos">
+                                            <tr t-foreach="nomina['empleado']" t-as="dato"><th t-out="dato[0]"/><td t-out="dato[1]"/></tr>
+                                        </table>
+                                    </td>
+                                </tr>
+                            </table>
+                            <table t-if="nomina['percepciones']" class="o_dsi_cfdi_tabla">
+                                <thead>
+                                    <tr><th class="o_dsi_cfdi_col_clave">Tipo</th><th class="o_dsi_cfdi_col_clave">Clave</th><th>Percepción</th>
+                                        <th class="text-end o_dsi_cfdi_col_importe">Gravado</th><th class="text-end o_dsi_cfdi_col_importe">Exento</th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="nomina['percepciones']" t-as="linea">
+                                        <td t-out="linea['tipo']"/><td t-out="linea['clave']"/><td t-out="linea['concepto']"/>
+                                        <td class="text-end" t-out="linea['gravado']"/><td class="text-end" t-out="linea['exento']"/>
+                                    </tr>
+                                    <tr t-if="nomina['total_gravado'] or nomina['total_exento']" class="o_dsi_cfdi_fuerte">
+                                        <td colspan="3" class="text-end">Totales</td>
+                                        <td class="text-end" t-out="nomina['total_gravado']"/><td class="text-end" t-out="nomina['total_exento']"/>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <table t-if="nomina['deducciones']" class="o_dsi_cfdi_tabla">
+                                <thead>
+                                    <tr><th class="o_dsi_cfdi_col_clave">Tipo</th><th class="o_dsi_cfdi_col_clave">Clave</th><th>Deducción</th>
+                                        <th class="text-end o_dsi_cfdi_col_importe">Importe</th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="nomina['deducciones']" t-as="linea">
+                                        <td t-out="linea['tipo']"/><td t-out="linea['clave']"/><td t-out="linea['concepto']"/>
+                                        <td class="text-end" t-out="linea['importe']"/>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <table t-if="nomina['otros_pagos']" class="o_dsi_cfdi_tabla">
+                                <thead>
+                                    <tr><th class="o_dsi_cfdi_col_clave">Tipo</th><th class="o_dsi_cfdi_col_clave">Clave</th><th>Otro pago</th>
+                                        <th class="text-end o_dsi_cfdi_col_importe">Subsidio causado</th><th class="text-end o_dsi_cfdi_col_importe">Importe</th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="nomina['otros_pagos']" t-as="linea">
+                                        <td t-out="linea['tipo']"/><td t-out="linea['clave']"/><td t-out="linea['concepto']"/>
+                                        <td class="text-end" t-out="linea['subsidio_causado']"/><td class="text-end" t-out="linea['importe']"/>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <table t-if="nomina['incapacidades']" class="o_dsi_cfdi_tabla">
+                                <thead>
+                                    <tr><th>Incapacidad (tipo)</th><th class="text-end">Días</th><th class="text-end o_dsi_cfdi_col_importe">Importe</th></tr>
+                                </thead>
+                                <tbody>
+                                    <tr t-foreach="nomina['incapacidades']" t-as="linea">
+                                        <td t-out="linea['tipo']"/><td class="text-end" t-out="linea['dias']"/><td class="text-end" t-out="linea['importe']"/>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </t>
+
+                        <div t-if="d['otros_complementos']" class="o_dsi_cfdi_chico o_dsi_cfdi_otros">
+                            El XML incluye además: <t t-out="', '.join(d['otros_complementos'])"/>.
+                        </div>
+
+                        <!-- Timbre fiscal: código QR, sellos y cadena original -->
+                        <table class="o_dsi_cfdi_timbre">
+                            <tr>
+                                <td class="o_dsi_cfdi_qr">
+                                    <img t-att-src="d['qr']" alt="Código QR de verificación del SAT"/>
+                                </td>
+                                <td class="o_dsi_cfdi_sellos">
+                                    <div class="o_dsi_cfdi_etiqueta">Sello digital del CFDI</div>
+                                    <div class="o_dsi_cfdi_sello" t-out="d['timbre']['sello_cfd'] or d['sello']"/>
+                                    <div class="o_dsi_cfdi_etiqueta">Sello digital del SAT</div>
+                                    <div class="o_dsi_cfdi_sello" t-out="d['timbre']['sello_sat']"/>
+                                    <div class="o_dsi_cfdi_etiqueta">Cadena original del complemento de certificación digital del SAT</div>
+                                    <div class="o_dsi_cfdi_sello" t-out="d['cadena_original_timbre']"/>
+                                    <table class="o_dsi_cfdi_certificados">
+                                        <tr>
+                                            <td><span class="o_dsi_cfdi_etiqueta">Certificado del SAT</span><br/><t t-out="d['timbre']['no_certificado_sat']"/></td>
+                                            <td><span class="o_dsi_cfdi_etiqueta">Certificado del emisor</span><br/><t t-out="d['no_certificado']"/></td>
+                                            <td t-if="d['timbre']['rfc_prov_certif']"><span class="o_dsi_cfdi_etiqueta">RFC del PAC</span><br/><t t-out="d['timbre']['rfc_prov_certif']"/></td>
+                                            <td><span class="o_dsi_cfdi_etiqueta">Fecha de certificación</span><br/><t t-out="d['timbre']['fecha_timbrado']"/></td>
+                                        </tr>
+                                    </table>
+                                </td>
+                            </tr>
+                        </table>
+                        <div class="o_dsi_cfdi_leyenda"><t t-out="d['leyenda']"/>.</div>
+                    </div>
+                </div>
+                <div class="footer o_dsi_cfdi_pie">
+                    <table class="o_dsi_cfdi_pie_tabla">
+                        <tr>
+                            <td>
+                                <t t-out="d['leyenda']"/>, generada a partir de su XML.
+                                Folio fiscal <t t-out="d['timbre']['uuid']"/>
+                            </td>
+                            <td t-if="report_type == 'pdf'" class="text-end o_dsi_cfdi_pie_pagina">Página <span class="page"/> de <span class="topage"/></td>
+                        </tr>
+                    </table>
+                </div>
+            </t>
+        </t>
+    </template>
+
+</odoo>
