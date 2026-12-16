@@ -28,6 +28,7 @@
                        decoration-success="match_state in ('matched', 'manual')"
                        decoration-warning="match_state == 'pending'"/>
                 <field name="move_id"/>
+                <field name="pdf_origin" optional="hide"/>
                 <field name="is_discrepancy" invisible="1"/>
                 <field name="is_efos_risk" invisible="1"/>
                 <field name="parse_state" invisible="1"/>
@@ -181,7 +182,13 @@
                     <group string="Origen del registro">
                         <field name="source"/>
                         <field name="xml_attachment_id"/>
-                        <field name="pdf_attachment_id"/>
+                        <!-- El PDF se descarga con un clic; si falta, se genera al abrir
+                             el CFDI (cfdi_pdf.py, web_read). -->
+                        <field name="pdf_attachment_id" invisible="1"/>
+                        <field name="pdf_nombre" invisible="1"/>
+                        <field name="pdf_archivo" filename="pdf_nombre" invisible="not pdf_attachment_id"/>
+                        <field name="pdf_origin" invisible="not pdf_attachment_id"/>
+                        <field name="pdf_error" invisible="not pdf_error or pdf_attachment_id"/>
                         <field name="dsi_poliza_attachment_id" invisible="not dsi_poliza_attachment_id"/>
                         <field name="parse_state" widget="badge"
                                decoration-success="parse_state == 'ok'"

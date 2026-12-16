@@ -1,7 +1,7 @@
 ================================================================================
  ADDOBI - Boveda CFDI y Servidor de Licencias
  Guia de instalacion
- Version 0.5.0  -  Odoo 18, 19 y 20 (una rama del repositorio por version)
+ Version 0.6.0  -  Odoo 18, 19 y 20 (una rama del repositorio por version)
 ================================================================================
 
 QUE TRAE ESTE PAQUETE
@@ -30,6 +30,12 @@ REQUISITOS
     corresponde. No funciona en Community: dsi_cfdi_vault depende de
     l10n_mx_edi, que es un modulo Enterprise (licencia OEEL-1). El cliente
     necesita su propia suscripcion de Odoo Enterprise vigente.
+
+  * wkhtmltopdf, el programa con el que Odoo hace todos sus PDF (lo trae
+    Odoo.sh y cualquier servidor donde ya se impriman facturas). Con el
+    la boveda arma el PDF de los CFDI que llegan solo con su XML. Sin el,
+    el CFDI se ve y se descarga igual, pero queda sin PDF y lo dice en
+    "Error al generar el PDF".
 
   * Localizacion mexicana instalada (l10n_mx) con el catalogo de cuentas
     mexicano cargado. Con un catalogo generico el mapeo de impuestos no
@@ -486,7 +492,8 @@ SI ALGUN DIA HAY QUE GENERAR UN PAR NUEVO
   La factura queda como si se hubiera subido el XML en Odoo: con su folio
   fiscal y el XML en la pestana CFDI, la forma de pago, el uso CFDI, el
   tipo de cambio del comprobante (si esta en otra moneda y la empresa
-  lleva pesos) y, si la boveda tiene el PDF, el PDF como vista previa.
+  lleva pesos) y el PDF del comprobante como vista previa (si aun no lo
+  tenia, se genera en ese momento; ver EL PDF DE CADA CFDI).
   Si Odoo ya tiene en esa empresa una factura con ese folio fiscal, el
   comprobante se vincula a ella en lugar de crear otra; si la tiene en
   otra empresa con el mismo RFC, no se convierte.
@@ -508,6 +515,52 @@ SI ALGUN DIA HAY QUE GENERAR UN PAR NUEVO
   el "Por importar" quedo en otra empresa con el mismo RFC (la matriz de
   una sucursal, por ejemplo), la boveda no lo convierte: conviertelo en
   esa empresa.
+
+  EL PDF DE CADA CFDI
+  Todo CFDI tiene su PDF en el clip de adjuntos y en el campo "PDF" del
+  formulario (un clic lo descarga), aunque haya llegado solo el XML por
+  la descarga masiva del SAT:
+
+    - Si el emisor mando su PDF, ese es el PDF del CFDI ("Origen del PDF":
+      Original del emisor). Se sube en Importar CFDI junto con el XML,
+      con el mismo nombre de archivo (FACTURA_A123.xml y FACTURA_A123.pdf,
+      sueltos o en un ZIP), o despues en el clip del CFDI. Un PDF del clip
+      cuenta como original si se llama como el XML o trae el folio fiscal
+      (en el nombre o en su texto); cualquier otro PDF (una orden de
+      compra, una evidencia) es solo un adjunto mas. Si la boveda ya habia
+      generado uno, lo borra: no quedan dos.
+    - Si no, la boveda lo arma desde el XML ("Generado desde el XML"):
+      emisor, receptor, conceptos, impuestos, totales, tipo de cambio,
+      complemento de pago o de nomina, sellos, cadena original y el codigo
+      QR del SAT. Al importar o descargar, el CFDI queda "por generar" y la
+      tarea "Boveda CFDI: generar PDF de los CFDI" lo genera en segundo
+      plano, en tandas, empezando por los mas recientes; si lo abres antes,
+      se genera en ese momento. Los CFDI que ya estaban en la boveda antes
+      de la 0.6.0 no se generan todos de golpe: cada uno al abrirlo, al
+      descargarlo en ZIP o al convertirlo en factura.
+    - Si el SAT lo cancela, el PDF generado se vuelve a generar con la
+      marca de agua "CANCELADO ANTE EL SAT" en cada pagina. El original
+      del emisor no se toca.
+    - Al convertirlo en factura o ligarlo con una factura, con la poliza de
+      su nomina o con el asiento de su pago, el PDF se copia al clip de ese
+      asiento, con el XML si el asiento no lo tiene (la factura que ya
+      lleva el folio fiscal y la poliza de la nomina ya lo tienen). Si
+      despues el PDF cambia (la marca de cancelado, o llega el original),
+      la copia tambien. Con la bitacora de auditoria restrictiva Odoo no
+      deja cambiar el PDF de un asiento publicado: ahi se agrega el nuevo
+      y el anterior se queda.
+
+  Si no se pudo generar (sin wkhtmltopdf, o un XML que Odoo no puede
+  dibujar), el formulario lo dice en "Error al generar el PDF" y se
+  vuelve a intentar cada vez que abres el CFDI.
+
+  DESCARGAR PDF (ZIP)
+  En la lista, selecciona los CFDI y ve a Acciones > Descargar PDF (ZIP):
+  un ZIP con el PDF de cada uno. Los que aun no tienen PDF se generan
+  antes; los que no se pudieron van en "CFDI sin PDF.txt" dentro del ZIP,
+  con el motivo. El tope es de 100 CFDI por descarga; se cambia en
+  Ajustes > Tecnico > Parametros del sistema >
+  dsi_cfdi_vault.pdf_zip_limite.
 
   PAGOS (REP)
   Cada CFDI de Pago se lee: un renglon por factura que paga (parcialidad,
@@ -959,6 +1012,26 @@ SI ALGUN DIA HAY QUE GENERAR UN PAR NUEVO
   "Por revisar" queda solo con lo que creo el -u. Correla a mano en
   Ajustes > Tecnico > Acciones planificadas > "Boveda CFDI: detectar y
   resolver discrepancias" > Ejecutar manualmente.
+
+  DE 0.5.0 A 0.6.0
+  Se actualiza solo dsi_cfdi_vault, a 18.0.0.6.0, 19.0.0.6.0 o
+  20.0.0.6.0: dsi_cfdi_sat_sync y dsi_license_client no cambian. El
+  comando de arriba sirve igual. Trae el PDF de cada CFDI (ver EL PDF DE
+  CADA CFDI y DESCARGAR PDF (ZIP) en USO DIARIO) y necesita wkhtmltopdf
+  (ver REQUISITOS).
+
+  El -u no genera el PDF de los CFDI que ya estaban: cada uno se genera
+  al abrirlo, al descargarlo en ZIP o al convertirlo. El PDF que alguien
+  ya hubiera puesto a mano en el campo PDF queda como "Original del
+  emisor". Los CFDI que llegan despues del -u se generan solos, en
+  segundo plano. Crea la tarea "Boveda CFDI: generar PDF de los CFDI" y
+  el parametro dsi_cfdi_vault.pdf_zip_limite (100); una actualizacion
+  posterior no regresa el parametro a 100.
+
+  En un staging de Odoo.sh las tareas programadas estan apagadas: ahi el
+  PDF se genera al abrir cada CFDI. Para generar los que esten por
+  generar, Ajustes > Tecnico > Acciones planificadas > "Boveda CFDI:
+  generar PDF de los CFDI" > Ejecutar manualmente.
 
 ================================================================================
  SOPORTE

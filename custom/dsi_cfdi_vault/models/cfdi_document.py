@@ -325,7 +325,7 @@ class CfdiDocument(models.Model):
     xml_attachment_id = fields.Many2one(
         'ir.attachment', string="XML", required=True, ondelete='restrict')
     pdf_attachment_id = fields.Many2one(
-        'ir.attachment', string="PDF", ondelete='set null')
+        'ir.attachment', string="Adjunto del PDF", ondelete='set null')
     parse_state = fields.Selection([
         ('ok', "OK"),
         ('partial', "Parcial"),

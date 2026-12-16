@@ -25,6 +25,20 @@
         <field name="active">True</field>
     </record>
 
+    <!-- Genera el PDF de los CFDI que llegaron solo con su XML y vuelve a
+         generar con la marca de cancelado los que el SAT canceló. La lanzan
+         al momento la importación, la descarga del SAT y la verificación de
+         estatus; cada hora es el respaldo. -->
+    <record id="ir_cron_generar_pdfs" model="ir.cron">
+        <field name="name">Bóveda CFDI: generar PDF de los CFDI</field>
+        <field name="model_id" ref="model_cfdi_document"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_generar_pdfs()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">hours</field>
+        <field name="active">True</field>
+    </record>
+
     <record id="ir_cron_refresh_efos_list" model="ir.cron">
         <field name="name">Bóveda CFDI: refresco automático de la lista 69-B (best-effort)</field>
         <field name="model_id" ref="model_dsi_cfdi_efos_entry"/>

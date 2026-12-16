@@ -1,0 +1,336 @@
+// Representación impresa de los CFDI de la Bóveda (report_cfdi_document).
+// Solo tablas y CSS que entiende wkhtmltopdf (WebKit viejo): nada de flexbox
+// ni grid. Todo bajo .o_dsi_cfdi para no tocar otros reportes.
+
+$dsi-cfdi-tinta: #1f2933;
+$dsi-cfdi-acento: #1f3a5f;
+$dsi-cfdi-fondo: #eef2f6;
+$dsi-cfdi-linea: #c4ccd6;
+$dsi-cfdi-tenue: #5f6b7a;
+
+.o_dsi_cfdi {
+    color: $dsi-cfdi-tinta;
+    font-size: 8.5pt;
+    line-height: 1.3;
+
+    table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    th, td {
+        vertical-align: top;
+    }
+
+    .text-end {
+        text-align: right;
+    }
+
+    .o_dsi_cfdi_etiqueta {
+        color: $dsi-cfdi-tenue;
+        font-size: 7pt;
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+    }
+
+    .o_dsi_cfdi_chico {
+        color: $dsi-cfdi-tenue;
+        font-size: 7pt;
+    }
+
+    .o_dsi_cfdi_fuerte {
+        font-weight: bold;
+    }
+
+    .o_dsi_cfdi_uuid {
+        font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace;
+        font-size: 7.5pt;
+        word-break: break-all;
+    }
+
+    // Encabezado: emisor a la izquierda, folio a la derecha
+    .o_dsi_cfdi_encabezado {
+        margin-bottom: 8px;
+
+        > tbody > tr > td, > tr > td {
+            padding: 0;
+        }
+    }
+
+    .o_dsi_cfdi_emisor {
+        width: 55%;
+        padding-right: 12px !important;
+
+        div {
+            margin-bottom: 2px;
+        }
+    }
+
+    .o_dsi_cfdi_emisor_nombre {
+        color: $dsi-cfdi-acento;
+        font-size: 14pt;
+        font-weight: bold;
+        line-height: 1.15;
+        margin-bottom: 6px !important;
+    }
+
+    .o_dsi_cfdi_folio {
+        width: 45%;
+        border: 1px solid $dsi-cfdi-linea;
+        background-color: $dsi-cfdi-fondo;
+        padding: 6px 8px !important;
+    }
+
+    h1.o_dsi_cfdi_titulo {
+        color: $dsi-cfdi-acento;
+        font-size: 13pt;
+        font-weight: bold;
+        text-transform: uppercase;
+        margin: 0 0 4px 0;
+        padding: 0;
+    }
+
+    // Pares etiqueta / valor
+    .o_dsi_cfdi_datos {
+        th {
+            color: $dsi-cfdi-tenue;
+            font-weight: normal;
+            text-align: left;
+            white-space: nowrap;
+            width: 1%;
+            padding: 1px 8px 1px 0;
+        }
+
+        td {
+            padding: 1px 0;
+        }
+    }
+
+    // Dos cajas lado a lado (receptor / comprobante, nómina / empleado)
+    .o_dsi_cfdi_cajas {
+        margin-bottom: 8px;
+    }
+
+    .o_dsi_cfdi_caja {
+        width: 49%;
+        border: 1px solid $dsi-cfdi-linea;
+        padding: 5px 7px;
+    }
+
+    .o_dsi_cfdi_separador {
+        width: 2%;
+    }
+
+    .o_dsi_cfdi_caja_titulo, .o_dsi_cfdi_seccion {
+        color: $dsi-cfdi-acento;
+        font-weight: bold;
+        text-transform: uppercase;
+        font-size: 8pt;
+        margin-bottom: 3px;
+    }
+
+    .o_dsi_cfdi_seccion {
+        border-bottom: 2px solid $dsi-cfdi-acento;
+        margin: 10px 0 5px 0;
+        padding-bottom: 2px;
+    }
+
+    // Tablas con encabezado (conceptos, pagos, nómina)
+    .o_dsi_cfdi_tabla {
+        margin-bottom: 8px;
+
+        thead th {
+            background-color: $dsi-cfdi-acento;
+            color: #ffffff;
+            font-size: 7.5pt;
+            font-weight: bold;
+            padding: 3px 4px;
+            text-align: left;
+        }
+
+        thead th.text-end {
+            text-align: right;
+        }
+
+        tbody td {
+            border-bottom: 1px solid $dsi-cfdi-linea;
+            padding: 3px 4px;
+        }
+
+        tr {
+            page-break-inside: avoid;
+        }
+    }
+
+    .o_dsi_cfdi_col_clave {
+        width: 9%;
+    }
+
+    .o_dsi_cfdi_col_cantidad {
+        width: 9%;
+    }
+
+    .o_dsi_cfdi_col_unidad {
+        width: 8%;
+    }
+
+    .o_dsi_cfdi_col_importe {
+        width: 12%;
+    }
+
+    .o_dsi_cfdi_col_relacion {
+        width: 45%;
+    }
+
+    // Impuestos de un renglón, en chico
+    .o_dsi_cfdi_impuestos {
+        margin-top: 2px;
+        width: auto;
+
+        td {
+            border: none !important;
+            color: $dsi-cfdi-tenue;
+            font-size: 6.8pt;
+            padding: 0 12px 0 0 !important;
+            white-space: nowrap;
+        }
+    }
+
+    .o_dsi_cfdi_impuestos_pago {
+        margin: -4px 0 8px 0;
+    }
+
+    // Totales a la derecha, importe con letra a la izquierda
+    .o_dsi_cfdi_totales_bloque {
+        margin-bottom: 8px;
+        page-break-inside: avoid;
+    }
+
+    .o_dsi_cfdi_con_letra {
+        width: 58%;
+        padding-right: 12px;
+    }
+
+    .o_dsi_cfdi_totales_celda {
+        width: 42%;
+    }
+
+    .o_dsi_cfdi_totales {
+        th {
+            font-weight: normal;
+            text-align: right;
+            padding: 2px 8px 2px 0;
+        }
+
+        td {
+            text-align: right;
+            white-space: nowrap;
+            width: 1%;
+            padding: 2px 0;
+        }
+
+        tr.o_dsi_cfdi_total th, tr.o_dsi_cfdi_total td {
+            border-top: 2px solid $dsi-cfdi-acento;
+            color: $dsi-cfdi-acento;
+            font-size: 10pt;
+            font-weight: bold;
+            padding-top: 4px;
+        }
+    }
+
+    .o_dsi_cfdi_otros {
+        margin-bottom: 6px;
+    }
+
+    // Timbre: QR, sellos y cadena original
+    // Ancho fijo: con el ancho automático wkhtmltopdf ensancha la celda al
+    // largo del sello (no tiene espacios) y se sale del margen derecho.
+    .o_dsi_cfdi_timbre {
+        border-top: 1px solid $dsi-cfdi-linea;
+        margin-top: 6px;
+        page-break-inside: avoid;
+        table-layout: fixed;
+    }
+
+    .o_dsi_cfdi_qr {
+        width: 3.4cm;
+        padding: 6px 10px 0 0;
+
+        img {
+            width: 3.2cm;
+            height: 3.2cm;
+        }
+    }
+
+    .o_dsi_cfdi_sellos {
+        padding-top: 6px;
+
+        .o_dsi_cfdi_etiqueta {
+            margin-top: 3px;
+        }
+    }
+
+    // Como los sellos de la factura de l10n_mx_edi: con la letra del reporte
+    // y al 93 % del ancho. wkhtmltopdf parte el renglón con un ancho y lo
+    // dibuja un poco más ancho, y sin ese margen se sale por la derecha.
+    .o_dsi_cfdi_sello {
+        font-size: 6.3pt;
+        line-height: 1.25;
+        word-break: break-all;
+        word-wrap: break-word;
+        width: 93%;
+    }
+
+    .o_dsi_cfdi_certificados {
+        margin-top: 5px;
+
+        td {
+            font-size: 7.5pt;
+            padding-right: 8px;
+        }
+    }
+
+    .o_dsi_cfdi_leyenda {
+        margin-top: 6px;
+        text-align: center;
+        font-weight: bold;
+        font-size: 7.5pt;
+    }
+
+    // Vista previa en HTML de un CFDI cancelado. En el PDF la marca se pone
+    // sobre cada página después de generarlo (cfdi_pdf._con_marca_de_cancelado).
+    .o_dsi_cfdi_marca_html {
+        position: fixed;
+        top: 40%;
+        left: 0;
+        right: 0;
+        text-align: center;
+        color: rgba(204, 0, 0, 0.28);
+        font-size: 54pt;
+        font-weight: bold;
+        transform: rotate(-35deg);
+        pointer-events: none;
+        z-index: 10;
+    }
+}
+
+.o_dsi_cfdi_pie {
+    color: $dsi-cfdi-tenue;
+    font-size: 7pt;
+
+    .o_dsi_cfdi_pie_tabla {
+        width: 100%;
+        border-top: 1px solid $dsi-cfdi-linea;
+
+        td {
+            padding-top: 3px;
+            vertical-align: top;
+        }
+    }
+
+    .o_dsi_cfdi_pie_pagina {
+        text-align: right;
+        white-space: nowrap;
+        width: 15%;
+    }
+}
