@@ -39,6 +39,11 @@ TAREA_DE_AVANZAR = 'dsi_cfdi_sat_sync.ir_cron_avanzar_solicitudes'
 # las solicitudes, sin esperar a su corrida diaria.
 CAMPOS_QUE_LANZAN_LA_DESCARGA = {'date_start', 'periodicity', 'active'}
 
+# Lo que mueve el periodo de la Bóveda (_inicio_de_la_descarga, en
+# cfdi_document.py): al guardarlo se programa la revisión de discrepancias,
+# para que «Facturas sin CFDI» entre o salga sin esperar a la diaria.
+CAMPOS_DEL_PERIODO = {'date_start', 'sync_issued', 'sync_received', 'active', 'company_id'}
+
 
 class SatSyncSchedule(models.Model):
     _name = 'sat.sync.schedule'
@@ -140,6 +145,7 @@ class SatSyncSchedule(models.Model):
     def create(self, vals_list):
         programaciones = super().create(vals_list)
         programaciones._lanzar_la_descarga()
+        self.env['dsi.cfdi.inconsistency']._programar_revision()
         return programaciones
 
     def write(self, vals):
@@ -152,6 +158,13 @@ class SatSyncSchedule(models.Model):
         resultado = super().write(vals)
         if CAMPOS_QUE_LANZAN_LA_DESCARGA & vals.keys():
             self._lanzar_la_descarga()
+        if CAMPOS_DEL_PERIODO & vals.keys():
+            self.env['dsi.cfdi.inconsistency']._programar_revision()
+        return resultado
+
+    def unlink(self):
+        resultado = super().unlink()
+        self.env['dsi.cfdi.inconsistency']._programar_revision()
         return resultado
 
     def _lanzar_la_descarga(self):

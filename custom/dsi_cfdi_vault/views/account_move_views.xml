@@ -101,6 +101,13 @@
                 <filter string="PPD pagada sin REP" name="filter_dsi_ppd_sin_rep"
                         domain="[('dsi_inconsistency_ids', 'any', [('kind', '=', 'ppd_sin_rep'), ('state', '!=', 'resolved')])]"
                         groups="dsi_cfdi_vault.group_cfdi_vault_user"/>
+                <!-- En su propio grupo, para que se sume a «Publicadas» y a
+                     los de arriba en lugar de sumarse a ellos como «o». Con él
+                     abre «Facturas sin CFDI» (0.6.1); quitarlo muestra
+                     también las de antes. -->
+                <separator/>
+                <filter string="En el periodo de la Bóveda" name="filter_dsi_en_periodo_boveda"
+                        domain="[('dsi_en_periodo_boveda', '=', True)]"/>
             </filter>
             <filter name="status" position="after">
                 <filter string="Estado bóveda" name="group_by_dsi_vault_sat_state"
@@ -115,19 +122,25 @@
         </field>
     </record>
 
-    <!-- Abre en las publicadas, agrupadas en emitidas y recibidas, con la
-         búsqueda de facturas (la que Odoo le daba por omisión, con los
-         filtros de la Bóveda). -->
+    <!-- Abre en las publicadas del periodo de la Bóveda (0.6.1), agrupadas
+         en emitidas y recibidas, con la búsqueda de facturas (la que Odoo le
+         daba por omisión, con los filtros de la Bóveda). -->
     <record id="action_move_no_cfdi_document" model="ir.actions.act_window">
         <field name="name">Facturas sin CFDI</field>
         <field name="res_model">account.move</field>
         <field name="view_mode">list,form</field>
         <field name="domain">[('cfdi_document_ids', '=', False), ('move_type', '!=', 'entry'), ('state', '!=', 'cancel')]</field>
         <field name="search_view_id" ref="account.view_account_invoice_filter"/>
-        <field name="context">{'search_default_posted': 1, 'search_default_group_dsi_cfdi_direction': 1}</field>
+        <field name="context">{'search_default_posted': 1, 'search_default_filter_dsi_en_periodo_boveda': 1, 'search_default_group_dsi_cfdi_direction': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 No hay facturas sin CFDI de respaldo.
+            </p>
+            <p>
+                Cuenta las del periodo de la Bóveda: desde el «Traer desde» de la descarga del SAT o,
+                sin descarga, desde el CFDI más antiguo de la Bóveda, en cada empresa y para emitidas
+                y recibidas por separado. Quita el filtro «En el periodo de la Bóveda» para ver
+                también las de antes.
             </p>
         </field>
     </record>

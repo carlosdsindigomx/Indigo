@@ -1,7 +1,7 @@
 ================================================================================
  ADDOBI - Boveda CFDI y Servidor de Licencias
  Guia de instalacion
- Version 0.6.0  -  Odoo 18, 19 y 20 (una rama del repositorio por version)
+ Version 0.6.1  -  Odoo 18, 19 y 20 (una rama del repositorio por version)
 ================================================================================
 
 QUE TRAE ESTE PAQUETE
@@ -778,6 +778,32 @@ SI ALGUN DIA HAY QUE GENERAR UN PAR NUEVO
   proveedor" y "Cliente / proveedor" tambien estan en Agrupar por de
   cualquier lista de CFDI.
 
+  FACTURAS SIN CFDI
+  Discrepancias > Facturas sin CFDI muestra las facturas publicadas que
+  no tienen su CFDI en la boveda, agrupadas en Emitidas y Recibidas.
+  Cuenta solo las del periodo de la boveda: abre con el filtro "En el
+  periodo de la Boveda" (quitalo para ver tambien las de antes). Una
+  factura de antes no tiene su CFDI porque la boveda nunca lo trajo, no
+  porque falte. El periodo va por empresa, y para emitidas y recibidas
+  por separado:
+
+    - Con la Descarga SAT, desde el "Traer desde" de la descarga
+      automatica que trae ese lado (Emitidos o Recibidos); si hay varias,
+      la mas antigua.
+    - Sin descarga de ese lado, desde el CFDI mas antiguo de ese lado que
+      haya en la boveda (los importados a mano, por ejemplo).
+    - Sin ningun CFDI de ese lado, no cuenta ninguna factura de ese lado.
+
+  Para revisar desde otra fecha (desde antes, o una fecha fija), pon el
+  parametro de sistema dsi_cfdi_vault.facturas_sin_cfdi_desde
+  (AAAA-MM-DD, en Ajustes > Tecnico > Parametros del sistema): vale para
+  todas las empresas y los dos lados. "Por revisar" sigue al periodo: al
+  guardar la descarga automatica se programa la revision de
+  discrepancias; un cambio del parametro o un CFDI mas antiguo se ven en
+  la siguiente revision diaria. Lo que sale del periodo se resuelve con
+  el motivo "Quedo fuera del periodo de la Boveda" y, si vuelve a
+  entrar, se reabre.
+
   LISTA 69-B
   Boveda CFDI > Lista 69-B (EFOS), boton "Actualizar listas del SAT": en
   ese momento descarga del SAT el listado completo (presuntos,
@@ -1032,6 +1058,31 @@ SI ALGUN DIA HAY QUE GENERAR UN PAR NUEVO
   PDF se genera al abrir cada CFDI. Para generar los que esten por
   generar, Ajustes > Tecnico > Acciones planificadas > "Boveda CFDI:
   generar PDF de los CFDI" > Ejecutar manualmente.
+
+  DE 0.6.0 A 0.6.1
+  Se actualizan dsi_cfdi_vault y dsi_cfdi_sat_sync, a 18.0.0.6.1,
+  19.0.0.6.1 o 20.0.0.6.1 (dsi_cfdi_sat_sync pasa de 0.4.1 a 0.6.1);
+  dsi_license_client no cambia. El comando de arriba sirve igual.
+
+  "Facturas sin CFDI" y su tipo en "Por revisar" cuentan solo las
+  facturas del periodo de la boveda (ver FACTURAS SIN CFDI en USO
+  DIARIO). Con 0.5.0 y 0.6.0 entraban todas las facturas publicadas sin
+  CFDI, tambien las de antes de que la boveda empezara a traer CFDI: en
+  una base con historico, decenas de miles de registros. Al final del -u
+  se borran los de fuera del periodo que nadie toco (pendientes y sin
+  mensajes; en el log: "Por revisar: N registros «factura_sin_cfdi»
+  fuera del periodo de la Bóveda borrados"). Los revisados o con
+  mensajes se quedan, y la revision de discrepancias que programa el -u
+  los resuelve con el motivo "Quedo fuera del periodo de la Boveda".
+
+  Desde 0.4.2 o antes, con historico de facturas en Odoo, actualiza
+  directo a 0.6.1, sin pasar por 0.5.0 ni 0.6.0: la primera revision
+  solo registra las facturas del periodo.
+
+  En un staging de Odoo.sh las tareas programadas estan apagadas: para
+  que se resuelvan los revisados de fuera del periodo, corre a mano
+  "Boveda CFDI: detectar y resolver discrepancias" (Ajustes > Tecnico >
+  Acciones planificadas > Ejecutar manualmente).
 
 ================================================================================
  SOPORTE

@@ -14,6 +14,9 @@ Guarda todo CFDI recibido o emitido, esté o no contabilizado. Permite:
 - Tableros de discrepancias: CFDI sin factura (agrupados por clientes, proveedores y empleados), facturas
   sin CFDI (agrupadas y con filtros de emitidas y recibidas), CFDI cancelados que siguen contabilizados, proveedores
   en la lista 69-B del SAT.
+- Facturas sin CFDI solo del periodo de la Bóveda, por empresa y para emitidas y recibidas: desde el
+  «Traer desde» de la descarga del SAT o, sin descarga, desde el CFDI más antiguo; con el parámetro
+  opcional dsi_cfdi_vault.facturas_sin_cfdi_desde (AAAA-MM-DD), desde esa fecha.
 - Discrepancias guardadas con historial y marca de revisado (Discrepancias › Por revisar): la vista
   general, con un registro por cada renglón de los submenús de Discrepancias, agrupados por tipo en el
   orden del menú, más los avisos al convertir un CFDI en factura y el estatus SAT distinto entre la
@@ -55,7 +58,7 @@ Guarda todo CFDI recibido o emitido, esté o no contabilizado. Permite:
 - Conciliación en cascada de 4 niveles: UUID exacto, RFC+total+fecha, sugerencias con score,
   y cola de asignación manual.
 """,
-    'version': '19.0.0.6.0',
+    'version': '19.0.0.6.1',
     'category': 'Accounting/Localizations',
     'author': "DS Indigo",
     'license': 'OPL-1',
