@@ -36,6 +36,22 @@ class CfdiDocument(models.Model):
     dsi_sat_metadata_ids = fields.One2many(
         'dsi.cfdi.sat.metadata', 'cfdi_document_id', string="Metadatos del SAT")
 
+    @api.model
+    def _inicio_de_la_descarga(self, empresas):
+        """El periodo de la Bóveda (dsi_cfdi_vault, periodo_boveda.py) de cada
+        empresa y lado: el «Traer desde» más antiguo de sus programaciones
+        activas que descargan ese lado. «Traer desde» y no «Cubierto desde»:
+        es desde cuándo se quiso tener los CFDI, y al moverlo antes lo que
+        falta se pide en la misma corrida."""
+        inicio = super()._inicio_de_la_descarga(empresas)
+        for programacion in self.env['sat.sync.schedule'].sudo().search([('company_id', 'in', empresas.ids)]):
+            for lado, la_descarga in (('issued', programacion.sync_issued),
+                                      ('received', programacion.sync_received)):
+                clave = (programacion.company_id.id, lado)
+                if la_descarga and (not inicio.get(clave) or programacion.date_start < inicio[clave]):
+                    inicio[clave] = programacion.date_start
+        return inicio
+
     @api.model_create_multi
     def create(self, vals_list):
         if any(CAMPOS_DE_LOS_METADATOS & set(vals) for vals in vals_list):

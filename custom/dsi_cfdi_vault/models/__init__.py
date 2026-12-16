@@ -2,6 +2,7 @@ from . import cfdi_document
 from . import cfdi_efos_entry
 from . import cfdi_inconsistency
 from . import account_move
+from . import periodo_boveda
 from . import cfdi_conceptos
 from . import cfdi_to_bill
 from . import cfdi_payment_line

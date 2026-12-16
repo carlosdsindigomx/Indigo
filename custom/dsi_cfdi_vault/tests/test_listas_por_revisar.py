@@ -11,20 +11,25 @@ Discrepancias es un registro, con el tipo de su submenú. Estas pruebas cuidan:
     vincular, desvincular, publicar, cancelar, borrar, archivar o pagar;
   * que la revisión diaria recoja lo que ningún gancho vio;
   * que un error al revisarlas no impida guardar;
-  * que los grupos salgan en el orden del menú.
+  * que los grupos salgan en el orden del menú;
+  * que «Facturas sin CFDI» cuente solo las del periodo de la Bóveda (0.6.1):
+    de dónde sale el inicio, que lo que sale del periodo se resuelva con su
+    motivo y que la actualización borre lo que nadie tocó.
 
 Usa la empresa mexicana de common_pagos.py: la conversión pasa por el import
 de CFDI de Odoo.
 """
+import importlib.util
 from datetime import date
 from unittest.mock import patch
 
 from odoo import Command
 from odoo.tests.common import TransactionCase, tagged
-from odoo.tools import SQL, mute_logger
+from odoo.tools import SQL, file_path, mute_logger
 from odoo.tools.safe_eval import safe_eval
 
 from odoo.addons.dsi_cfdi_vault.models.listas_del_menu import LISTAS
+from odoo.addons.dsi_cfdi_vault.models.periodo_boveda import PARAMETRO_PERIODO
 
 from .common_pagos import compra, empresa_mx, guardar, pagar, rep, venta
 from .test_factura_como_odoo import cfdi_xml
@@ -40,6 +45,12 @@ OTRAS_LISTAS = {
     'dsi_cfdi_vault.action_dsi_cfdi_payment_line_no_invoice': ('rep_sin_factura', 'payment_line_id'),
 }
 PRESUNTO = 'PRE010101AA1'
+
+
+def poner_parametro(env, clave, valor):
+    """set_param en 18 y 19; Odoo 20 lo cambió por accesores tipados."""
+    Parametros = env['ir.config_parameter'].sudo()
+    (Parametros.set_str if hasattr(Parametros, 'set_str') else Parametros.set_param)(clave, valor)
 
 
 @tagged('post_install', '-at_install')
@@ -58,6 +69,10 @@ class TestListasPorRevisar(TransactionCase):
         cls.gasto = cuentas.filtered(lambda c: c.account_type == 'expense')[:1]
         cls.pasivo = cuentas.filtered(lambda c: c.account_type == 'liability_current')[:1]
         cls.contador = 0
+        # Las facturas de las pruebas son de 2026 y casi ninguna tiene un CFDI
+        # en la Bóveda que abra el periodo: con el parámetro, todas cuentan.
+        # Las pruebas del periodo lo cambian.
+        poner_parametro(cls.env, PARAMETRO_PERIODO, '2026-01-01')
 
     # -- Ayudantes -------------------------------------------------------
 
@@ -120,8 +135,11 @@ class TestListasPorRevisar(TransactionCase):
             self.assertIn(kind, tipos)
             self.assertEqual(accion.res_model, lista.modelo, kind)
             self.assertEqual(safe_eval(accion.domain), lista.dominio, f"{kind}: el dominio de su submenú cambió")
-        # «Facturas sin CFDI» cuenta las publicadas: es el filtro con que abre.
-        self.assertIn('search_default_posted', self.env.ref(LISTAS['factura_sin_cfdi'].accion).context)
+        # «Facturas sin CFDI» cuenta las publicadas del periodo de la Bóveda:
+        # son los filtros con que abre.
+        contexto = self.env.ref(LISTAS['factura_sin_cfdi'].accion).context
+        self.assertIn('search_default_posted', contexto)
+        self.assertIn('search_default_filter_dsi_en_periodo_boveda', contexto)
 
         con_tipo = {lista.accion for lista in LISTAS.values()} | set(OTRAS_LISTAS)
         discrepancias = self.env.ref('dsi_cfdi_vault.menu_cfdi_vault_discrepancies')
@@ -314,12 +332,15 @@ class TestListasPorRevisar(TransactionCase):
         contexto = safe_eval(accion.context)
         self.assertEqual(
             {clave for clave in contexto if clave.startswith('search_default_')},
-            {'search_default_posted', 'search_default_group_dsi_cfdi_direction'})
+            {'search_default_posted', 'search_default_filter_dsi_en_periodo_boveda',
+             'search_default_group_dsi_cfdi_direction'})
         busqueda = self.env['account.move'].get_view(accion.search_view_id.id, 'search')['arch']
-        for filtro in ('posted', 'group_dsi_cfdi_direction', 'filter_dsi_emitidas', 'filter_dsi_recibidas'):
+        for filtro in ('posted', 'filter_dsi_en_periodo_boveda', 'group_dsi_cfdi_direction', 'filter_dsi_emitidas',
+                       'filter_dsi_recibidas'):
             self.assertIn(f'name="{filtro}"', busqueda, "sin el filtro, lo de entrada no hace nada")
 
-        dominio = safe_eval(accion.domain) + [('state', '=', 'posted'), ('company_id', '=', self.company.id)]
+        dominio = safe_eval(accion.domain) + [
+            ('state', '=', 'posted'), ('dsi_en_periodo_boveda', '=', True), ('company_id', '=', self.company.id)]
         grupos = dict(self.env['account.move']._read_group(dominio, ['dsi_cfdi_direction'], ['__count']))
         self.assertEqual(grupos, {'issued': 1, 'received': 2})
         # Los filtros rápidos: clientes de un lado, proveedores del otro.
@@ -413,3 +434,121 @@ class TestListasPorRevisar(TransactionCase):
         else:
             grupos = Inconsistencia.web_read_group(dominio, ['kind'], ['kind'])['groups']
         self.assertEqual([g['kind'] for g in grupos], ['cfdi_sin_factura', 'factura_sin_cfdi', 'nomina_sin_poliza'])
+
+    # -- El periodo de la Bóveda (0.6.1) ----------------------------------
+
+    def _parametro(self, valor):
+        poner_parametro(self.env, PARAMETRO_PERIODO, valor)
+        self.env['account.move'].invalidate_model(['dsi_en_periodo_boveda'])
+
+    def _en_el_periodo(self, facturas):
+        """Las del periodo, por el campo y por la búsqueda, que deben coincidir
+        con cada operador con que Odoo 18, 19 y 20 llaman a la búsqueda."""
+        Factura = self.env['account.move']
+        facturas.invalidate_recordset(['dsi_en_periodo_boveda'])
+        dentro = facturas.filtered('dsi_en_periodo_boveda')
+        de_ellas = [('id', 'in', facturas.ids)]
+        self.assertEqual(Factura.search(de_ellas + [('dsi_en_periodo_boveda', '=', True)]), dentro)
+        self.assertEqual(Factura.search(de_ellas + [('dsi_en_periodo_boveda', '!=', False)]), dentro)
+        self.assertEqual(Factura.search(de_ellas + [('dsi_en_periodo_boveda', '=', False)]), facturas - dentro)
+        self.assertEqual(Factura.search(de_ellas + [('dsi_en_periodo_boveda', '!=', True)]), facturas - dentro)
+        self.assertEqual(Factura.search(de_ellas + [('dsi_en_periodo_boveda', 'in', [True, False])]), facturas)
+        self.assertFalse(Factura.search(de_ellas + [('dsi_en_periodo_boveda', 'not in', [True, False])]))
+        return dentro
+
+    def test_el_periodo_sale_del_cfdi_mas_antiguo_de_cada_lado(self):
+        """Sin parámetro ni descarga del SAT, el periodo de cada lado empieza
+        en su CFDI más antiguo; un lado sin CFDI no tiene periodo."""
+        self._parametro('')
+        _folio, compra_junio = compra(self)
+        _folio, compra_mayo = compra(self, 500.0, fecha=date(2026, 5, 31))
+        _folio, venta_junio = venta(self)
+        facturas = compra_junio | compra_mayo | venta_junio
+        empresa = self.company.id
+        self.assertEqual(self.Doc._periodo_de_la_boveda(self.company),
+                         {(empresa, 'issued'): None, (empresa, 'received'): None})
+        self.assertFalse(self._en_el_periodo(facturas), "la Bóveda no tiene nada: ninguna cuenta")
+
+        self._ingreso()  # recibido, del 15 de junio
+        self.assertEqual(self.Doc._periodo_de_la_boveda(self.company),
+                         {(empresa, 'issued'): None, (empresa, 'received'): date(2026, 6, 15)})
+        self.assertEqual(self._en_el_periodo(facturas), compra_junio)
+
+        # Archivado, no cuenta.
+        self.Doc.search([('company_id', '=', empresa)]).active = False
+        self.assertFalse(self._en_el_periodo(facturas))
+
+    def test_el_parametro_manda_y_uno_mal_escrito_se_ignora(self):
+        _folio, compra_junio = compra(self)
+        _folio, compra_mayo = compra(self, 500.0, fecha=date(2026, 5, 31))
+        _folio, venta_junio = venta(self)
+        self._ingreso()  # abriría las recibidas el 15 de junio
+        facturas = compra_junio | compra_mayo | venta_junio
+        self._parametro('2026-05-01')
+        self.assertEqual(self._en_el_periodo(facturas), facturas, "para todas las empresas y los dos lados")
+        self._parametro('2026-06-01')
+        self.assertEqual(self._en_el_periodo(facturas), compra_junio | venta_junio)
+        self._parametro('1/6/2026')
+        with self.assertLogs('odoo.addons.dsi_cfdi_vault.models.periodo_boveda', 'WARNING') as aviso:
+            self.assertEqual(self._en_el_periodo(facturas), compra_junio, "sale de los CFDI, como sin parámetro")
+        self.assertIn("no es una fecha", aviso.output[0])
+
+    def test_lo_que_sale_del_periodo_se_resuelve_con_su_motivo_y_vuelve(self):
+        accion = LISTAS['factura_sin_cfdi'].accion
+        _folio, factura = compra(self)
+        self._confirmar()
+        registro = self._de('factura_sin_cfdi', factura)
+        self.assertEqual(len(registro), 1)
+
+        self._parametro('2026-07-01')
+        self.assertNotIn(factura, self._en_la_lista(accion, LISTAS['factura_sin_cfdi'].filtro))
+        self.assertIn(factura, self._en_la_lista(accion), "sin el filtro, el submenú la sigue mostrando")
+        self.Inconsistencia._cron_detectar_inconsistencias()
+        self._confirmar()
+        self.assertEqual(registro.state, 'resolved')
+        mensajes = " ".join(str(m.body) for m in registro.message_ids)
+        self.assertIn("Quedó fuera del periodo de la Bóveda", mensajes)
+        self.assertNotIn("se resolvió sola", mensajes)
+
+        # Un cambio en la factura (fuera del periodo) no la vuelve a meter.
+        factura.button_draft()
+        factura.action_post()
+        self._confirmar()
+        self.assertEqual(registro.state, 'resolved')
+        self.assertFalse(self._de('factura_sin_cfdi', factura))
+
+        self._parametro('2026-01-01')
+        self.Inconsistencia._cron_detectar_inconsistencias()
+        self.assertEqual(registro.state, 'open', "el periodo volvió a incluirla")
+
+    def test_la_actualizacion_borra_lo_que_nadie_toco_fuera_del_periodo(self):
+        """El script de la actualización a 0.6.1: lo pendiente y sin mensajes
+        fuera del periodo se borra; lo revisado o comentado se queda y lo
+        resuelve la revisión, con su motivo; lo del periodo no se toca."""
+        _folio, intacta = compra(self)
+        _folio, revisada = compra(self, 500.0)
+        _folio, comentada = compra(self, 300.0)
+        _folio, de_julio = compra(self, 200.0, fecha=date(2026, 7, 15))
+        self._confirmar()
+        registro = {factura: self._de('factura_sin_cfdi', factura)
+                    for factura in (intacta, revisada, comentada, de_julio)}
+        self.assertEqual([len(r) for r in registro.values()], [1, 1, 1, 1])
+        registro[revisada].action_marcar_revisado()
+        registro[comentada].message_post(body="Lo veo con el proveedor")
+        self._confirmar()
+
+        self._parametro('2026-07-01')
+        ruta = file_path('dsi_cfdi_vault/migrations/0.6.1/end-periodo_de_la_boveda.py')
+        spec = importlib.util.spec_from_file_location('end_periodo_de_la_boveda', ruta)
+        script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(script)
+        script.migrate(self.env.cr, '0.6.0')
+
+        self.assertFalse(registro[intacta].exists())
+        self.assertTrue((registro[revisada] | registro[comentada] | registro[de_julio]).exists())
+        self.assertEqual(registro[de_julio].state, 'open')
+        self.Inconsistencia._cron_detectar_inconsistencias()
+        self.assertEqual((registro[revisada].state, registro[comentada].state), ('resolved', 'resolved'))
+        self.assertEqual(registro[de_julio].state, 'open')
+        self.assertFalse(self._de('factura_sin_cfdi', intacta, estados=('open', 'reviewed', 'resolved')),
+                         "la revisión no la vuelve a crear")

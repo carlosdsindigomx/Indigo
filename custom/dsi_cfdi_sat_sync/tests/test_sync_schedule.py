@@ -281,6 +281,51 @@ class TestSyncSchedulePeriodos(TransactionCase):
                 with self._hoy(HOY):
                     self.assertEqual(programacion.date_next_visit, esperada)
 
+    # -- El periodo de la Bóveda (0.6.1) ----------------------------------
+
+    def test_el_periodo_de_la_boveda_sale_de_traer_desde(self):
+        """«Facturas sin CFDI» cuenta las facturas desde el «Traer desde» más
+        antiguo de las programaciones activas de cada lado, aunque la Bóveda
+        tenga CFDI de antes; un lado que no se descarga no tiene periodo (sin
+        CFDI). Cambiar lo que lo mueve programa la revisión de discrepancias."""
+        Parametros = self.env['ir.config_parameter'].sudo()
+        (Parametros.set_str if hasattr(Parametros, 'set_str') else Parametros.set_param)(
+            'dsi_cfdi_vault.facturas_sin_cfdi_desde', '')
+        periodo = self.env['cfdi.document']._periodo_de_la_boveda
+        emitidas, recibidas = (self.company.id, 'issued'), (self.company.id, 'received')
+        self.assertEqual(periodo(self.company), {emitidas: None, recibidas: None})
+
+        adjunto = self.env['ir.attachment'].create({'name': "viejo.xml", 'raw': b"<x/>"})
+        self.env['cfdi.document'].create({
+            'company_id': self.company.id, 'uuid': "AAAAAAAA-0000-4000-8000-000000000001",
+            'direction': 'received', 'invoice_date': date(2025, 3, 1),
+            'currency_id': self.company.currency_id.id, 'xml_attachment_id': adjunto.id,
+        })
+        self.assertEqual(periodo(self.company), {emitidas: None, recibidas: date(2025, 3, 1)})
+
+        Inconsistencia = self.env.registry['dsi.cfdi.inconsistency']
+        with patch.object(Inconsistencia, '_programar_revision') as revision:
+            programacion = self._programacion()  # recibidos, desde el 1 de septiembre
+            self.assertEqual(revision.call_count, 1, "al crearla")
+            self.assertEqual(periodo(self.company), {emitidas: None, recibidas: date(2026, 9, 1)},
+                             "la descarga manda sobre los CFDI de antes")
+            programacion.lookback_days = 5
+            self.assertEqual(revision.call_count, 1, "lo demás no la programa")
+
+            programacion.write({'sync_issued': True, 'date_start': date(2026, 10, 1)})
+            self.assertEqual(revision.call_count, 2)
+            self.assertEqual(periodo(self.company), {emitidas: date(2026, 10, 1), recibidas: date(2026, 10, 1)})
+
+            # Otra que trae las emitidas desde antes: la más antigua.
+            otra = self._programacion(date_start=date(2026, 8, 1), sync_issued=True, sync_received=False)
+            self.assertEqual(periodo(self.company), {emitidas: date(2026, 8, 1), recibidas: date(2026, 10, 1)})
+            otra.active = False
+            self.assertEqual(periodo(self.company), {emitidas: date(2026, 10, 1), recibidas: date(2026, 10, 1)})
+            programacion.unlink()
+            self.assertEqual(revision.call_count, 5)
+            self.assertEqual(periodo(self.company), {emitidas: None, recibidas: date(2025, 3, 1)})
+
+
 
 @tagged('post_install', '-at_install')
 class TestAvanzarEnTandas(TransactionCase):
