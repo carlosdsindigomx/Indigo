@@ -13,8 +13,10 @@ registros siguen igual («Proveedores en lista 69-B» es riesgo_69b, «Pagos (RE
 de facturas fuera de Odoo» es rep_sin_factura, ya sin fecha de corte, y
 «Compras PPD pagadas sin REP» es ppd_sin_rep); aquí van las otras seis, cada
 una con el mismo dominio que la acción de su submenú (LISTAS; una prueba los
-compara). «Facturas sin CFDI» cuenta solo las publicadas: es el filtro con que
-abre su submenú, y un borrador todavía no lleva CFDI.
+compara). «Facturas sin CFDI» cuenta solo las publicadas y, desde 0.6.1, solo
+las del periodo de la Bóveda (periodo_boveda.py): son los dos filtros con que
+abre su submenú. Un borrador todavía no lleva CFDI, y una factura de antes de
+que la Bóveda tuviera los CFDI de su lado no tiene por qué estar en ella.
 
 Un mismo documento puede salir en más de un tipo, igual que en los submenús:
 un CFDI de nómina sin póliza es también un CFDI sin factura, y un CFDI
@@ -31,6 +33,7 @@ import logging
 from collections import namedtuple
 
 from odoo import api, models, tools
+from odoo.tools import split_every
 
 from .cfdi_document import ERRORES_DE_CONCURRENCIA
 from .cfdi_inconsistency import _clave_del_hallazgo
@@ -44,6 +47,9 @@ _logger = logging.getLogger(__name__)
 # (el filtro con que abre el submenú); hallazgo: el método de la fotografía.
 Lista = namedtuple('Lista', 'modelo campo dominio accion filtro hallazgo')
 
+# El filtro de «Facturas sin CFDI» con el periodo de la Bóveda (0.6.1).
+EN_EL_PERIODO = ('dsi_en_periodo_boveda', '=', True)
+
 LISTAS = {
     'cfdi_sin_factura': Lista(
         'cfdi.document', 'cfdi_document_id',
@@ -52,7 +58,7 @@ LISTAS = {
     'factura_sin_cfdi': Lista(
         'account.move', 'move_id',
         [('cfdi_document_ids', '=', False), ('move_type', '!=', 'entry'), ('state', '!=', 'cancel')],
-        'dsi_cfdi_vault.action_move_no_cfdi_document', [('state', '=', 'posted')],
+        'dsi_cfdi_vault.action_move_no_cfdi_document', [('state', '=', 'posted'), EN_EL_PERIODO],
         '_hallazgo_factura_sin_cfdi'),
     'cfdi_cancelado_contabilizado': Lista(
         'cfdi.document', 'cfdi_document_id',
@@ -110,8 +116,62 @@ class CfdiInconsistency(models.Model):
         else:
             ids = list(ids)
             renglones, alcance = Modelo.search([('id', 'in', ids)] + dominio), [(lista.campo, 'in', ids)]
+        if EN_EL_PERIODO in lista.filtro:
+            self._resolver_fuera_del_periodo(kind, alcance, source)
         hallazgos = self._hallazgos_de_lista(kind, renglones)
         return self._sincronizar(kind, alcance, hallazgos, source, en_sitio=FOTOGRAFIA)
+
+    @api.model
+    def _fuera_del_periodo(self, kind, registros):
+        """Los `registros` de `kind` cuyo renglón sigue en la lista salvo por
+        el periodo de la Bóveda: la factura sigue publicada y sin CFDI, pero
+        su fecha ya no es del periodo."""
+        lista = LISTAS[kind]
+        sin_periodo = [hoja for hoja in lista.filtro if hoja != EN_EL_PERIODO]
+        fuera = self.env[lista.modelo].sudo().search(
+            [('id', 'in', registros[lista.campo].ids)] + lista.dominio + sin_periodo
+            + [('dsi_en_periodo_boveda', '=', False)])
+        ids = set(fuera.ids)
+        return registros.filtered(lambda r: r[lista.campo].id in ids)
+
+    @api.model
+    def _resolver_fuera_del_periodo(self, kind, alcance, source):
+        """Antes de sincronizar: lo pendiente o revisado del alcance que sale
+        de la lista solo porque se movió el inicio del periodo se resuelve con
+        ese motivo, y no con «Ya no aparece», que haría pensar que llegó su
+        CFDI. Si el periodo vuelve a incluirlo, _sincronizar lo reabre."""
+        registros = self.sudo().search(
+            [('kind', '=', kind), ('state', 'in', ('open', 'reviewed'))] + list(alcance))
+        if not registros:
+            return
+        etiqueta = dict(self._fields['source'].selection).get(source, source)
+        self._fuera_del_periodo(kind, registros)._resolver_solas(source, motivo=self.env._(
+            "Quedó fuera del periodo de la Bóveda (%s): la Bóveda no tiene los CFDI de esa fecha, así que "
+            "no se espera el suyo.", etiqueta))
+
+    @api.model
+    def _borrar_fuera_del_periodo(self):
+        """Para la actualización a 0.6.1 (migrations/0.6.1): borra los
+        registros de las listas con periodo que quedaron fuera de él y que
+        nadie tocó (pendientes y sin mensajes). Con 0.5.0 y 0.6.0 entraban
+        todas las facturas sin CFDI del histórico, decenas de miles en una
+        base con años de facturas, y resolverlos uno por uno, con su mensaje,
+        no cabe en la revisión diaria. Los revisados o con mensajes se quedan:
+        la siguiente revisión los resuelve con su motivo. Devuelve cuántos
+        borró."""
+        borrados = 0
+        for kind, lista in LISTAS.items():
+            if EN_EL_PERIODO not in lista.filtro:
+                continue
+            intactos = self.sudo().search([
+                ('kind', '=', kind), ('state', '=', 'open'), ('message_ids', '=', False)])
+            sobran = self._fuera_del_periodo(kind, intactos)
+            for lote in split_every(1000, sobran.ids):
+                self.sudo().browse(lote).unlink()
+            borrados += len(sobran)
+            _logger.info("Por revisar: %s registros «%s» fuera del periodo de la Bóveda borrados.",
+                         len(sobran), kind)
+        return borrados
 
     @api.model
     def _hallazgos_de_lista(self, kind, renglones):

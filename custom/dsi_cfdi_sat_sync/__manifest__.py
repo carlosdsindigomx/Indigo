@@ -30,7 +30,7 @@ Extiende Bóveda CFDI con:
 ante el SAT). Requiere revisión de seguridad externa antes de usarse con e.firma real
 de producción — ver security/README dentro del módulo.
 """,
-    'version': '19.0.0.4.1',
+    'version': '19.0.0.6.1',
     'category': 'Accounting/Localizations',
     'author': "DS Indigo",
     'license': 'OPL-1',
